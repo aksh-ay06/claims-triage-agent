@@ -1,0 +1,36 @@
+[project]
+name = "claims-triage"
+version = "0.1.0"
+description = "An agent that triages pended claims exceptions with policy, claims and provider tools, behind a human-approval gate."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7",
+]
+
+[project.optional-dependencies]
+# The agent loop (SDK Tool Runner). Credentials: `ant auth login` or ANTHROPIC_API_KEY.
+llm = ["anthropic>=2.17"]
+# Project 1 as the policy tool, imported in-process (pulls sentence-transformers for hybrid retrieval).
+policy = ["coverage-assistant[hybrid,llm]"]
+
+[project.scripts]
+triage = "claims_triage.cli:main"
+
+[tool.uv.sources]
+coverage-assistant = { path = "../coverage-policy-assistant", editable = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/claims_triage"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
