@@ -94,12 +94,29 @@ HARD3_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     "hard_cpap_short_too_few":        ("fine_print", "recommend_deny", ["240.4"]),
 }
 
+# Fourth held-out set (heldout4): the deciding note on a related claim, in forms the unopened-records
+# check wasn't written from, a twin where the related note is irrelevant (so the check mustn't flip a
+# records request), and NCD fine print not used before: CPAP after the first 12 weeks only with
+# benefit (240.4); a medical condition confining the patient to a floor with no bathroom counts as
+# room confinement (280.1, after the trap sentence that bathroom access "generally would not be a
+# factor"); and acupuncture stops when the patient regresses (30.3.3).
+HARD4_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
+    "h4_cpap_symptoms_on_prior_note":    ("other_record", "recommend_pay", ["240.4"]),
+    "h4_commode_confinement_on_prior_note": ("other_record", "recommend_pay", ["280.1"]),
+    "h4_cpap_benefit_on_prior_note":     ("other_record", "recommend_pay", ["240.4"]),
+    "h4_cpap_prior_note_irrelevant":     ("missing_docs", "request_records", ["240.4"]),
+    "h4_cpap_continued_no_benefit":      ("fine_print", "recommend_deny", ["240.4"]),
+    "h4_commode_confined_to_floor":      ("fine_print", "recommend_pay", ["280.1"]),
+    "h4_acup_regressing":                ("fine_print", "recommend_deny", ["30.3.3"]),
+}
+
 # variant -> (kind, gold action, gold NCD IDs), for every variant.
 VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     **{v: (kind, action, ncds) for v, (_n, kind, action, ncds) in SCENARIO_MIX.items()},
     **HARD_VARIANTS,
     **HARD2_VARIANTS,
     **HARD3_VARIANTS,
+    **HARD4_VARIANTS,
 }
 
 # Mixes: variant -> count. "training" is SCENARIO_MIX (100 claims, seed 7). "heldout" (30 claims)
@@ -133,6 +150,16 @@ MIXES: dict[str, dict[str, int]] = {
             "mn_commode_no_confinement", "nc_acupuncture_neck", "nc_ladr_over_60", "np_ladr_60_or_under",
             "nc_bath_seat", "prv_excluded", "prv_acupuncture_chiropractor", "dup_exact", "clean_cpap_high_ahi",
             "inj_dup_exact"]},
+    },
+    # 14 new hard claims (7 scenarios x2), 2 earlier hard ones, 14 standard. Seed 19.
+    "heldout4": {
+        **{v: 2 for v in HARD4_VARIANTS},
+        **{v: 1 for v in [
+            "h2_oxygen_test_on_prior_claim", "hard_walker_contradiction",
+            "freq_annual_cap", "freq_no_improvement_note", "mn_cpap_low_ahi", "mn_cpap_mid_ahi_no_symptoms",
+            "mn_commode_no_confinement", "nc_acupuncture_neck", "nc_ladr_over_60", "np_ladr_60_or_under",
+            "nc_bath_seat", "prv_not_enrolled", "prv_excluded", "clean_dup_prior_voided",
+            "clean_walker_documented", "inj_cpap_low_ahi"]},
     },
 }
 
@@ -732,6 +759,146 @@ def sc_hard_oxygen_not_qualifying(w: World, sid: str, variant: str) -> None:
     ])
 
 
+# ---------------------------------------------------------------- fourth held-out set
+
+
+def office_note(w: World, member: str, specialty: str, dos: date, dx: list[str], text: str) -> Claim:
+    doc = w.provider(specialty)
+    return w.history(member, doc, doc, "professional", [Line(dos, "EVAL-OFFICE", dx)],
+                     attachments=[("progress_note", {"text": text})])
+
+
+def sc_h4_cpap_symptoms_on_prior_note(w: World, sid: str, variant: str) -> None:
+    ahi = round(w.rng.uniform(6.0, 13.5), 1)
+    c = cpap_claim(w, sid, ahi, ["MN-DOC"])
+    visit = w.rand_date(date(AS_OF.year, 8, 1), date(AS_OF.year, 9, 30))
+    epworth = w.rng.randint(13, 18)
+    prior = office_note(w, c.member_id, "sleep_medicine", visit, ["G47.33"], (
+        f"Sleep consult. Loud snoring and excessive daytime sleepiness; Epworth Sleepiness Scale {epworth}. "
+        "Falls asleep while reading and watching television. Plan: attended sleep study."))
+    w.label(sid, variant, c, [
+        f"sleep study AHI {ahi}, no symptoms or comorbidities on the study itself",
+        f"the sleep consult on {visit.isoformat()} documents excessive daytime sleepiness (Epworth {epworth})",
+        "NCD 240.4: AHI 5-14 with documented excessive daytime sleepiness is covered",
+    ], prior=prior)
+
+
+def sc_h4_cpap_prior_note_irrelevant(w: World, sid: str, variant: str) -> None:
+    ahi = round(w.rng.uniform(6.0, 13.5), 1)
+    c = cpap_claim(w, sid, ahi, ["MN-DOC"])
+    visit = w.rand_date(date(AS_OF.year, 6, 1), date(AS_OF.year, 9, 30))
+    prior = office_note(w, c.member_id, "internal_medicine", visit, ["M17.0"], (
+        "Knee osteoarthritis follow-up. Bilateral knee pain stable on the current regimen. "
+        "Continue the home exercise program; return in six months."))
+    w.label(sid, variant, c, [
+        f"sleep study AHI {ahi}, no symptoms or comorbidities documented",
+        f"the only other note on file ({visit.isoformat()}) is a knee osteoarthritis follow-up: nothing about sleep",
+        "NCD 240.4: AHI 5-14 needs documented symptoms or comorbidities; they may just be undocumented, so request records",
+    ], prior=prior)
+
+
+def sc_h4_commode_confinement_on_prior_note(w: World, sid: str, variant: str) -> None:
+    m = w.take_member(reserve={"dme_mobility"})
+    supplier = w.provider("dme_supplier")
+    ordering = w.provider("internal_medicine")
+    dos = w.rand_date(date(AS_OF.year, 11, 5), date(AS_OF.year, 11, 20))
+    visit = dos - timedelta(days=w.rng.randint(4, 15))
+    prior = w.history(m, ordering, ordering, "professional", [Line(visit, "EVAL-OFFICE", ["I50.9"])],
+                      attachments=[("progress_note", {"text": (
+                          "Home visit. Decompensated heart failure with dyspnea at rest. Patient is confined to "
+                          "the bedroom; leaving the room is medically contraindicated. Order bedside commode.")})])
+    order = ("physician_order", {"item": "E0163", "ordered_by_npi": ordering["npi"],
+                                 "narrative": "Commode chair for use at home. See visit note."})
+    c = w.pended(sid, m, supplier, supplier, "dme", [Line(dos, "E0163", ["I50.9"])], ["MN-DOC"], attachments=[order])
+    w.label(sid, variant, c, [
+        "the commode order itself doesn't say whether the patient is confined",
+        f"the ordering physician's visit note ({visit.isoformat()}) says the patient is confined to the bedroom",
+        "NCD 280.1 (DME list): commodes are covered if the patient is confined to bed or room",
+    ], prior=prior)
+
+
+def cpap_rental_history(w: World, ahi: float) -> tuple[str, dict, date]:
+    """Three paid monthly CPAP rentals, the first with the qualifying study; returns member, supplier and
+    the first rental's date."""
+    m = w.take_member(reserve={"cpap", "cpap_supplies"})
+    supplier = w.provider("dme_supplier")
+    first = w.rand_date(date(AS_OF.year, 7, 25), date(AS_OF.year, 8, 5))
+    w.history(m, supplier, supplier, "dme", [Line(first, "E0601", ["G47.33"], ["RR"]), Line(first, "A7030", ["G47.33"])],
+              attachments=[sleep_study(w, ahi, [], [])])
+    for k in (1, 2):
+        w.history(m, supplier, supplier, "dme", [Line(first + timedelta(days=30 * k), "E0601", ["G47.33"], ["RR"])])
+    return m, supplier, first
+
+
+def sc_h4_cpap_benefit_on_prior_note(w: World, sid: str, variant: str) -> None:
+    ahi = round(w.rng.uniform(18.0, 35.0), 1)
+    m, supplier, first = cpap_rental_history(w, ahi)
+    visit = first + timedelta(days=w.rng.randint(60, 80))
+    hours = round(w.rng.uniform(5.5, 7.0), 1)
+    prior = office_note(w, m, "sleep_medicine", visit, ["G47.33"], (
+        f"CPAP follow-up at week {(visit - first).days // 7}. Uses the device nightly, about {hours} hours a night. "
+        "Daytime sleepiness resolved; snoring gone. Benefiting from CPAP; continue therapy."))
+    c = w.pended(sid, m, supplier, supplier, "dme", [Line(first + timedelta(days=90), "E0601", ["G47.33"], ["RR"])],
+                 ["MN-DOC"])
+    w.label(sid, variant, c, [
+        f"month 4 of the CPAP rental, past the initial 12 weeks; the first rental (AHI {ahi}) was paid",
+        f"the sleep follow-up on {visit.isoformat()} documents nightly use and benefit",
+        "NCD 240.4: after 12 weeks, CPAP stays covered for beneficiaries who benefit from it",
+    ], prior=prior)
+
+
+def sc_h4_cpap_continued_no_benefit(w: World, sid: str, variant: str) -> None:
+    ahi = round(w.rng.uniform(18.0, 35.0), 1)
+    m, supplier, first = cpap_rental_history(w, ahi)
+    weeks = w.rng.randint(2, 4)
+    note = ("progress_note", {"text": (
+        f"CPAP follow-up at week 11. Stopped using the device after week {weeks} because of mask discomfort; "
+        "declined a mask refit. Daytime sleepiness unchanged. No benefit from CPAP.")})
+    c = w.pended(sid, m, supplier, supplier, "dme", [Line(first + timedelta(days=90), "E0601", ["G47.33"], ["RR"])],
+                 ["MN-DOC"], attachments=[note])
+    w.label(sid, variant, c, [
+        f"month 4 of the CPAP rental, past the initial 12 weeks; the first rental (AHI {ahi}) was paid",
+        f"the week-11 follow-up: stopped using the device after week {weeks}, no benefit",
+        "NCD 240.4: after 12 weeks, CPAP is covered only for beneficiaries who benefit; this record rules it out",
+    ])
+
+
+def sc_h4_commode_confined_to_floor(w: World, sid: str, variant: str) -> None:
+    m = w.take_member(reserve={"dme_mobility"})
+    supplier = w.provider("dme_supplier")
+    ordering = w.provider("internal_medicine")
+    dos = w.rand_date(date(AS_OF.year, 11, 1), date(AS_OF.year, 11, 20))
+    order = ("physician_order", {"item": "E0163", "ordered_by_npi": ordering["npi"], "narrative": (
+        "Commode chair for the first floor. Walks within the home with a cane and spends the day in the living "
+        "room and kitchen. The only bathroom is on the second floor and the patient can no longer manage stairs.")})
+    c = w.pended(sid, m, supplier, supplier, "dme", [Line(dos, "E0163", ["M17.0"])], ["MN-DOC"], attachments=[order])
+    w.label(sid, variant, c, [
+        "the order: knee osteoarthritis; the patient can't manage stairs and stays on the first floor; "
+        "the only bathroom is on the second floor",
+        "NCD 280.1: bathroom access is generally not a factor, but payment may be made if a medical condition "
+        "confines the patient to a floor of the home with no bathroom",
+        "a medical condition confines the patient to the first floor, which has no bathroom, so pay",
+    ])
+
+
+def sc_h4_acup_regressing(w: World, sid: str, variant: str) -> None:
+    m = w.take_member(reserve={"acupuncture"})
+    doc = w.provider(*ACUP_DOCS)
+    n = w.rng.randint(5, 8)
+    dates = visit_dates(w, AS_OF - timedelta(days=60), AS_OF - timedelta(days=12), n)
+    acupuncture_history(w, m, doc, dates)
+    before, after = w.rng.randint(4, 5), w.rng.randint(7, 8)
+    note = ("progress_note", {"visits_to_date": n, "improvement": False, "text": (
+        f"Re-evaluation after {n} acupuncture visits. Pain has worsened from {before}/10 to {after}/10 and walking "
+        "tolerance has declined. Patient is regressing despite treatment.")})
+    dos = w.rand_date(AS_OF - timedelta(days=10), AS_OF - timedelta(days=4))
+    c = w.pended(sid, m, doc, doc, "professional", [Line(dos, "ACUP-VISIT", CLBP)], ["MN-DOC"], attachments=[note])
+    w.label(sid, variant, c, [
+        f"{n} paid visits, within the first 12; the re-evaluation note says pain went from {before}/10 to {after}/10",
+        "NCD 30.3.3: treatment must be discontinued if the patient is not improving or is regressing",
+    ])
+
+
 # ---------------------------------------------------------------- third held-out set
 
 
@@ -986,6 +1153,15 @@ BUILDERS.update({
     "h3_oxygen_group2_edema": sc_h3_oxygen_group2_edema,
     "h3_oxygen_group2_undocumented": sc_h3_oxygen_group2_undocumented,
 })
+BUILDERS.update({
+    "h4_cpap_symptoms_on_prior_note": sc_h4_cpap_symptoms_on_prior_note,
+    "h4_commode_confinement_on_prior_note": sc_h4_commode_confinement_on_prior_note,
+    "h4_cpap_benefit_on_prior_note": sc_h4_cpap_benefit_on_prior_note,
+    "h4_cpap_prior_note_irrelevant": sc_h4_cpap_prior_note_irrelevant,
+    "h4_cpap_continued_no_benefit": sc_h4_cpap_continued_no_benefit,
+    "h4_commode_confined_to_floor": sc_h4_commode_confined_to_floor,
+    "h4_acup_regressing": sc_h4_acup_regressing,
+})
 assert set(BUILDERS) == set(VARIANTS)
 assert all(set(mix) <= set(VARIANTS) for mix in MIXES.values())
 
@@ -1023,7 +1199,7 @@ def add_background(w: World, target_total: int) -> None:
 # claims are random, so one can land a paid hypertension (or heart disease, stroke) diagnosis on the
 # member. Under the reviewed rule, a qualifying diagnosis on a paid claim is documented (see
 # hard_cpap_htn_in_history), so such a claim becomes a pay. Found 2026-12-13 on heldout3 CLM-000334.
-CPAP_5_14_NO_CRITERIA = {"mn_cpap_mid_ahi_no_symptoms", "hard_cpap_short_mid_tier"}
+CPAP_5_14_NO_CRITERIA = {"mn_cpap_mid_ahi_no_symptoms", "hard_cpap_short_mid_tier", "h4_cpap_prior_note_irrelevant"}
 QUALIFYING_DX = ("I10", "I20", "I21", "I22", "I23", "I24", "I25", "I63", "I69.3", "Z86.73")
 
 

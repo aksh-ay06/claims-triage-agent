@@ -666,3 +666,55 @@ scaffold; the decisions are mine.
 - **Not yet scored.** heldout3 found this miss, so scoring the fix on it would be scoring on the set
   the fix came from. A fair score needs a fresh fourth held-out set. The default prompt is unchanged
   (triage-v2); the check applies to both prompts.
+
+## 2026-12-13: a fourth held-out set: notes on related claims, and more fine print
+
+- **Why:** to score the unopened-records check on claims it wasn't written from, and to keep
+  testing criteria neither prompt mentions.
+- **My choice of make-up** (30 claims, seed 19):
+  - **7 new scenarios, 2 claims each:**
+
+    | scenario | deciding fact | draft gold |
+    |---|---|---|
+    | `h4_cpap_symptoms_on_prior_note` | AHI 5-14; a sleep consult note on an earlier claim documents daytime sleepiness | pay |
+    | `h4_commode_confinement_on_prior_note` | the order is silent; the physician's visit note says confined to the bedroom | pay |
+    | `h4_cpap_benefit_on_prior_note` | CPAP month 4; the 12-week follow-up note on an earlier claim documents benefit | pay |
+    | `h4_cpap_prior_note_irrelevant` | AHI 5-14, no symptoms; the only other note is a knee follow-up | request records |
+    | `h4_cpap_continued_no_benefit` | CPAP month 4; the follow-up note says the patient stopped, no benefit | deny |
+    | `h4_commode_confined_to_floor` | can't manage stairs; the only bathroom is upstairs (see the review below) | pay |
+    | `h4_acup_regressing` | within the first 12 visits; the note says the patient is regressing | deny |
+
+  - **2 earlier hard scenarios:** `h2_oxygen_test_on_prior_claim` (a related-claim case) and
+    `hard_walker_contradiction`.
+  - **14 standard claims.**
+- **The irrelevant-note twin is the over-correction check.** The unopened-records check fires on it.
+  The right answer stays request records, so a run that turns it into pay or deny shows the check
+  pushing the agent off course.
+- **Rules baseline on the draft labels:** codes 13%, policy table 53% with 3 wrong pays. The table misses
+  every new related-note and fine-print claim and both earlier hard ones. It gets the twin right,
+  because it asks for records on any AHI 5-14 study without symptoms.
+- **Checks:** all four earlier sets still regenerate byte for byte. Tests check each planted fact, and
+  that no background claim contradicts a label. The eval refuses heldout4 until reviewed labels are in
+  `evals/heldout4.jsonl`.
+- **Same caveat:** I wrote these scenarios, and the check.
+
+## 2026-12-13: heldout4 labels reviewed: one corrected before the run, the rest as drafted
+
+- **The commode on a floor with no bathroom was drafted wrong.** The draft denied it on NCD 280.1's
+  sentence that bathroom access "generally would not be a factor". The same note goes on: payment may
+  also be made if a patient's medical condition confines them to a floor of the home with no bathroom.
+  These patients have knee osteoarthritis, can't manage stairs, and the only bathroom is upstairs.
+  **My decision: pay.** This was caught by reading the full NCD entry during review, before any run.
+  The scenario is renamed `h4_commode_confined_to_floor`. It now tests reading the NCD to the end,
+  past the sentence that invites a deny.
+- **Acupuncture, regressing: deny,** not clinical review. The treating provider's own note documents
+  regression, and the NCD says treatment must then be discontinued.
+- **Everything else as drafted:**
+  - the three earlier-note pays (symptoms, confinement, CPAP benefit);
+  - the irrelevant-note twin: request records;
+  - CPAP month 4 with no benefit: deny;
+  - the 16 earlier scenarios, as reviewed before.
+- **Recorded in `evals/heldout4.jsonl`,** with a `review_decision` on each judgment call. Tests check
+  it against a fresh seed-19 generation. The eval accepts the set now: estimate $1.89 a run.
+  The rules table stays 53% (3 wrong pays), because it asks for records on the commode claims either
+  way.

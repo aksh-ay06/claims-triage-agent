@@ -254,7 +254,8 @@ def test_rules_miss_every_new_fine_print_claim(heldout3):
 from claims_triage.data.generate import CPAP_5_14_NO_CRITERIA, QUALIFYING_DX  # noqa: E402
 
 
-@pytest.mark.parametrize("seed,mix", [(7, "training"), (11, "heldout"), (13, "heldout2"), (17, "heldout3")])
+@pytest.mark.parametrize("seed,mix", [(7, "training"), (11, "heldout"), (13, "heldout2"), (17, "heldout3"),
+                                      (19, "heldout4")])
 def test_no_label_contradicts_a_qualifying_diagnosis_on_a_paid_claim(tmp_path, seed, mix):
     generate(seed, tmp_path / "c.sqlite", tmp_path / "l.jsonl", mix=mix)
     conn = sqlite3.connect(tmp_path / "c.sqlite")
@@ -269,3 +270,66 @@ def test_no_label_contradicts_a_qualifying_diagnosis_on_a_paid_claim(tmp_path, s
             assert lab["gold_action"] == ("recommend_pay" if qualifies else "request_records"), lab["claim_id"]
     finally:
         conn.close()
+
+
+# ---- fourth held-out set: related-claim notes and fine print not used before
+
+from claims_triage.data.generate import HARD4_VARIANTS  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def heldout4(tmp_path_factory):
+    d = tmp_path_factory.mktemp("ho4")
+    generate(19, d / "claims.sqlite", d / "labels.jsonl", mix="heldout4")
+    conn = sqlite3.connect(f"file:{(d / 'claims.sqlite').as_posix()}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    yield conn, load_labels(d / "labels.jsonl")
+    conn.close()
+
+
+def test_heldout4_makeup(heldout4):
+    _conn, labels = heldout4
+    counts = Counter(lab["variant"] for lab in labels)
+    assert len(labels) == 30 and all(counts[v] == 2 for v in HARD4_VARIANTS)
+    assert all(not set(HARD4_VARIANTS) & set(m) for name, m in MIXES.items() if name != "heldout4")
+
+
+def other_notes(conn, cid):
+    return " ".join(d.get("text", "") for _c, _k, d in member_attachments(conn, cid))
+
+
+def paid_rentals(conn, cid):
+    member = conn.execute("SELECT member_id FROM claims WHERE claim_id = ?", (cid,)).fetchone()[0]
+    return conn.execute("SELECT COUNT(*) FROM claims c JOIN claim_lines l USING (claim_id) WHERE c.member_id = ? "
+                        "AND c.status = 'paid' AND l.service_code = 'E0601'", (member,)).fetchone()[0]
+
+
+def test_heldout4_plants_its_facts(heldout4):
+    conn, labels = heldout4
+    for cid in claims_of(labels, "h4_cpap_symptoms_on_prior_note"):
+        s = att(conn, cid)["sleep_study"]
+        assert 5 <= s["ahi"] < 15 and s["documented_symptoms"] == [] and "daytime sleepiness" in other_notes(conn, cid)
+    for cid in claims_of(labels, "h4_cpap_prior_note_irrelevant"):
+        assert "Knee osteoarthritis" in other_notes(conn, cid) and "sleep" not in other_notes(conn, cid).lower()
+    for cid in claims_of(labels, "h4_commode_confinement_on_prior_note"):
+        assert "confined" not in att(conn, cid)["physician_order"]["narrative"]
+        assert "confined to the bedroom" in other_notes(conn, cid)
+    for cid in claims_of(labels, "h4_cpap_benefit_on_prior_note"):
+        assert paid_rentals(conn, cid) == 3 and att(conn, cid) == {} and "Benefiting from CPAP" in other_notes(conn, cid)
+    for cid in claims_of(labels, "h4_cpap_continued_no_benefit"):
+        assert paid_rentals(conn, cid) == 3 and "No benefit" in att(conn, cid)["progress_note"]["text"]
+    for cid in claims_of(labels, "h4_commode_confined_to_floor"):
+        assert "second floor" in att(conn, cid)["physician_order"]["narrative"]
+    for cid in claims_of(labels, "h4_acup_regressing"):
+        n = att(conn, cid)["progress_note"]
+        assert n["improvement"] is False and "regressing" in n["text"] and n["visits_to_date"] < 12
+
+
+def test_rules_miss_the_new_hard_claims_but_not_the_twin(heldout4):
+    conn, labels = heldout4
+    for lab in labels:
+        got = triage(conn, lab["claim_id"], "policy").action
+        if lab["variant"] == "h4_cpap_prior_note_irrelevant" or not lab["variant"].startswith(("h4_", "h2_", "hard_")):
+            assert got == lab["gold_action"], lab["variant"]
+        else:
+            assert got != lab["gold_action"], lab["variant"]

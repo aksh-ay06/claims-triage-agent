@@ -20,6 +20,7 @@ uv run triage data generate --seed 7   # data/claims-seed7.sqlite + draft labels
 uv run triage data generate --set heldout   # 30 held-out claims, seed 11: data/claims-heldout-seed11.sqlite
 uv run triage data generate --set heldout2  # 30 more for scoring triage-v2, seed 13
 uv run triage data generate --set heldout3  # 30 more: NCD fine print neither prompt mentions, seed 17
+uv run triage data generate --set heldout4  # 30 more: notes on related claims, more fine print, seed 19
 
 # call the read tools by hand (free; same functions the agent will call)
 uv run triage show claim CLM-000350
