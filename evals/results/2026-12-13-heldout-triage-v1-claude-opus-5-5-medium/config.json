@@ -1,0 +1,25 @@
+{
+  "set": "heldout",
+  "labels": "evals\\heldout.jsonl",
+  "labels_reviewed": true,
+  "labels_sha256": "613cec1a87eb5e827c983440f744613b26bcaad25410465f8af0fc360aef8266",
+  "db": "data\\claims-heldout-seed11.sqlite",
+  "claims": 30,
+  "selection": {
+    "per_variant": null,
+    "claims": null
+  },
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "prompt_version": "triage-v1",
+  "limits": {
+    "max_steps": 12,
+    "max_cost_usd": 0.6,
+    "max_lookups": 3
+  },
+  "git": {
+    "commit": "13ddef6",
+    "dirty": false
+  },
+  "started": "2026-12-13T15:10:10+00:00"
+}

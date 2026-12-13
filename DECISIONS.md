@@ -286,3 +286,51 @@ scaffold; the decisions are mine.
 - **Each judgment-call label carries a `review_decision` field** recording the decision.
 - **The held-out labels are now fixed** before any held-out run. `triage eval --set heldout`
   accepts them: 30 claims, about $1.84 expected, budget $3.69.
+
+## 2026-12-13: Held-out result (run once): agent 83%, rules 47%, no wrong pays
+
+- **Run:** `triage eval --set heldout --paid` on the reviewed, committed labels (Opus 5.5, effort
+  medium, triage-v1). Results are in `evals/results/2026-12-13-heldout-triage-v1-claude-opus-5-5-medium/`.
+  This is the one held-out run. Nothing in the agent changes because of it.
+
+  | | accuracy | wrong pay | wrong deny | clean not paid |
+  |---|---|---|---|---|
+  | **agent** | **83% (25/30)** | **0** | 4 | 17% |
+  | rules: policy table | 47% (14/30) | 4 | 0 | 83% |
+  | rules: codes | 13% (4/30) | 0 | 0 | 92% |
+
+  - **Rules-hard claims:** agent 12/16, policy rules 0/16. The agent got all 6 text-only claims, both
+    fine-print claims (it applied the 2-hour rule) and all 4 claims under the new NCD (home oxygen,
+    240.2, never seen in training).
+  - **Other checks:** every claim had its required tools; the gold NCD was cited 21/21; there were no
+    unknown references and no approval-integrity violations. Every run ended in a proposal from Opus
+    itself. Cost $2.01 ($0.067 mean, $0.083 p95); latency p50 12 s, p95 27 s.
+- **The 5 misses:**
+  - **Contradictory walker assessment (2): denied, gold clinical review.** Both rationales named the
+    contradiction, weighed the narrative over the checkbox, and offered asking the provider to
+    clarify as the alternative.
+  - **Hypertension on other claims (2):**
+    - CLM-000243 found the I10 visits and asked for records instead of paying. That's a
+      conservative reading of "documented".
+    - CLM-000379 denied. It filtered the claim history to E0601 and never saw the office visits:
+      a narrow tool query, not a reasoning error.
+  - **AHI 5-14 with no symptoms on file (1): denied, gold request records.** This is the same miss as
+    training (CLM-000113). The agent consistently treats empty symptom fields as a documented
+    absence, though it asks for records on the other missing-documentation scenarios (acupuncture
+    visit 13, commode).
+- **What it means:**
+  - **The agent errs towards deny; the policy table errs towards pay.** All 4 wrong denies are
+    consequential proposals, so each one waits for a reviewer, and every rationale names the doubt.
+    The table's 4 wrong pays would pay claims that don't qualify (short sleep recording,
+    contradictory walker assessment).
+  - **No per-NCD code:** the 47% table needed hand-coding for each NCD and still missed every hard
+    claim.
+  - **Small sample:** 30 claims, 2 per hard scenario. Treat the percentages as rough.
+- **For a next prompt version (triage-v2), not applied here:**
+  - say that empty symptom or comorbidity fields are missing documentation, not a documented
+    absence;
+  - tell the agent to read the member's whole history when a policy criterion can come from another
+    record;
+  - send contradictory clinical documentation to clinical review.
+
+  Any v2 result would need a fresh held-out set, since this one has now been seen.
