@@ -1,6 +1,6 @@
 # Project Plan: Claims Exception Triage Agent
 
-Status: **plan approved 2026-12-06; data generator, read tools, agent loop, approvals and the rules baseline built; one live smoke run. Next: label review, then the eval.** Started 2026-12-06.
+Status: **plan approved 2026-12-06; data generator, read tools, agent loop, approvals, rules baseline, held-out set and eval runner built; one live smoke run, no eval run yet. Next: label review, then a training eval.** Started 2026-12-06.
 
 Project 2 of the portfolio. Project 1,
 [coverage-policy-assistant](https://github.com/aksh-ay06/coverage-policy-assistant), answers
@@ -190,6 +190,17 @@ Metrics:
 Runs are saved to `evals/results/` with the date and config. Every paid run is estimated first
 (`--estimate`) and needs my go-ahead.
 
+Built (2026-12-13): `triage eval --set training|heldout [--per-variant N | --claims ...] --paid`.
+Without `--paid` it prints the estimate (mean cost of recent real runs from `logs/runs.jsonl`, the
+worst case at the per-claim cap, minutes) and exits. A budget (default twice the estimate) stops
+the run early. Each claim's record goes to `evals/results/<date>-<set>-<prompt>-<model>-<effort>/
+claims.jsonl` as it finishes; `--resume` continues an interrupted run with the same config,
+retrying errored claims. The summary scores the agent and both rules tiers on the same claims.
+Held-out: reviewed labels in `evals/heldout.jsonl` only, the whole set, and refused once a held-out
+summary exists. Training uses `evals/scenarios.jsonl` once reviewed, the drafts until then.
+Per-claim checks: required tools by scenario; gold NCD cited; claim IDs and NPIs in the evidence
+that don't exist; any consequential proposal not left pending (approval integrity).
+
 ## Technologies to demonstrate
 
 - **Agent loop with tool use** on the Claude API (SDK Tool Runner), with a step limit and a
@@ -236,8 +247,10 @@ src/claims_triage/
   agent.py     the loop, step and cost limits, run log
   approvals.py queue, approve/reject, executor, audit log
   baseline.py  rules-only triage
-  cli.py       `triage data generate | run | approvals ...`
+  scoring.py   accuracy, confusion, wrong pay/deny, over-escalation (shared by baseline and eval)
+  evals.py     eval runner: guards, resume, budget, per-claim checks, summary
+  cli.py       `triage data generate | show | run | approvals | baseline | eval`
 prompts/       versioned system prompts
-evals/         scenarios.jsonl, heldout.jsonl, run_triage_eval.py, results/
+evals/         scenarios.jsonl, heldout.jsonl (reviewed labels), drafts/, results/
 tests/
 ```

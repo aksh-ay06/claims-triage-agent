@@ -206,3 +206,33 @@ scaffold; the decisions are mine.
   that's still open for me to change before the held-out run.
 - **The rules tiers were not changed after seeing these results.** The policy tier could be extended
   (the 2-hour rule, 240.2), but each extension is the per-NCD hand-coding the comparison is about.
+
+## 2026-12-13: The eval runner (Claude drafted it)
+
+- **One command,** `triage eval`, instead of the plan's `evals/run_triage_eval.py` script. It
+  reuses the baseline's scorer and scores both rules tiers on the same claims, so every result is
+  a comparison.
+- **Paid-run guards:** without `--paid`, it prints the estimate and exits. The estimate is the mean
+  cost of recent real runs: $0.07 a claim from the one smoke run so far, about 1 minute each run
+  one at a time. A budget, by default twice the estimate, stops the run between claims.
+- **Nothing paid is lost:** each claim's record is written as it finishes, and `--resume` continues
+  with the same config (checked) and retries errored claims. A missing credential or a fatal tool
+  error stops the run; other API errors are recorded and it moves on.
+- **Held-out rules in code:** reviewed labels only (`evals/heldout.jsonl`), the whole set, and
+  refused once a held-out summary exists. Anything else needs a deliberate manual step.
+- **Evals never execute anything:** each claim gets an in-memory queue, and the summary counts any
+  consequential proposal that isn't left pending, which must be 0.
+- **Checks per claim, from the plan's metrics:**
+  - action vs gold, with wrong pay and wrong deny counted apart;
+  - the tools a scenario needs (history for frequency and duplicates, provider for provider
+    edits, a policy tool when the gold has an NCD);
+  - the gold NCD cited in the evidence;
+  - claim IDs and NPIs in the evidence that don't exist in the store;
+  - cost and latency p50/p95, and which model served each claim (refusal fallback).
+- **Not checked yet:** whether each evidence fact matches the record it cites (only that the ID
+  exists); and Project 1's quote check, which only applies when the agent calls `lookup_coverage`.
+- **Runs one claim at a time.** 100 training claims is roughly an hour and $7 at the smoke-run
+  rate. Running claims in parallel could come later if the wait matters.
+- **Tests:** a fake agent through the real runner covers scoring and comparison, misses, missing
+  tools, unknown references, resume, the config check, the budget stop, fatal and non-fatal errors,
+  an integrity violation, the held-out guards, selection and the estimate.

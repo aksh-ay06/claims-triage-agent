@@ -8,7 +8,7 @@ SIU referrals only take effect after a person approves them; the agent has no to
 
 All claims, members and providers are **synthetic**, generated from a fixed seed. No PHI.
 
-> Status: **data generator, read tools, agent loop, approvals and rules baseline built; one live smoke run. Next: label review and the eval.** The plan is
+> Status: **data generator, read tools, agent loop, approvals, rules baseline, held-out set and eval runner built; one live smoke run, no eval run yet.** The plan is
 > approved ([PROJECT_PLAN.md](PROJECT_PLAN.md)); the design decisions are in [DECISIONS.md](DECISIONS.md).
 
 ## Quickstart
@@ -35,6 +35,11 @@ uv run triage run CLM-000350 --paid
 
 # rules-only baseline on the labelled claims (free, no LLM): two tiers, scored
 uv run triage baseline                       # --tier codes|policy, --out evals/results/....json
+
+# the agent over labelled claims, scored next to the rules (paid; prints the estimate without --paid)
+uv run triage eval --per-variant 1           # 20 training claims: estimate only
+uv run triage eval --per-variant 1 --paid    # run it; results in evals/results/<date>-training-.../
+uv run triage eval --resume evals/results/<folder> --paid   # continue an interrupted run
 
 # review: a person approves or rejects; approve executes (the agent can't reach any of this)
 export TRIAGE_REVIEWER=your-name             # or pass --reviewer

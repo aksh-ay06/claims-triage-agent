@@ -56,6 +56,17 @@ def build_parser() -> argparse.ArgumentParser:
     bl.add_argument("--out", type=Path, help="write the decisions and scores as JSON")
     bl.add_argument("--errors", type=int, default=10, help="how many misses to print per tier")
 
+    ev = sub.add_parser("eval", help="run the agent over labelled claims and score it next to the rules (paid)")
+    ev.add_argument("--set", dest="eval_set", choices=["training", "heldout"], default="training")
+    ev.add_argument("--labels", type=Path, help="default: evals/scenarios.jsonl (reviewed) or the drafts; "
+                                                 "held-out: evals/heldout.jsonl, reviewed only")
+    ev.add_argument("--db", type=Path, help="default: the set's claims store")
+    ev.add_argument("--per-variant", type=int, help="run only the first N claims of each variant")
+    ev.add_argument("--claims", nargs="+", help="run only these claim IDs")
+    ev.add_argument("--budget", type=float, help="stop once this much is spent (USD); default: twice the estimate")
+    ev.add_argument("--resume", type=Path, help="continue an interrupted run in this results folder")
+    ev.add_argument("--paid", action="store_true", help="confirm the paid run; without it, only the estimate prints")
+
     appr = sub.add_parser("approvals", help="review proposals; approve executes (a person's step, not the agent's)")
     appr.add_argument("--queue", type=Path, help="default: $TRIAGE_QUEUE or data/approvals.sqlite")
     appr.add_argument("--db", type=Path, help="claims store the executor writes; default: $TRIAGE_DB or data/claims-seed7.sqlite")
@@ -115,6 +126,79 @@ def baseline(args) -> int:
         args.out.write_text(json.dumps(out, indent=2), encoding="utf-8")
         print(f"wrote {args.out}")
     return 0
+
+
+def run_eval_cmd(args) -> int:
+    from .agent import DEFAULT_EFFORT, DEFAULT_MODEL, MAX_COST_USD, MAX_LOOKUPS, MAX_STEPS, PROMPT_VERSION
+    from .evals import (SETS, EvalRefused, agent_runner, check_heldout_not_run, default_out_dir, estimate,
+                        make_config, resolve_labels, run_eval, select)
+    from .tools.base import open_store
+
+    model = os.environ.get("TRIAGE_MODEL", DEFAULT_MODEL)
+    effort = os.environ.get("TRIAGE_EFFORT", DEFAULT_EFFORT)
+    try:
+        labels_path, labels, reviewed = resolve_labels(args.eval_set, args.labels)
+        if not args.resume:
+            check_heldout_not_run(args.eval_set)
+        if args.eval_set == "heldout" and (args.per_variant or args.claims):
+            raise EvalRefused("the held-out set runs whole, once; no subsets")
+        chosen = select(labels, args.per_variant, args.claims)
+    except EvalRefused as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
+    est = estimate(len(chosen), model, MAX_COST_USD)
+    budget = args.budget if args.budget is not None else est["suggested_budget_usd"]
+    print(f"eval {args.eval_set}: {len(chosen)} claims from {labels_path}" + ("" if reviewed else " (DRAFT labels)"),
+          file=sys.stderr)
+    print(f"  model {model}, effort {effort}, prompt {PROMPT_VERSION}", file=sys.stderr)
+    print(f"  expected ${est['expected_usd']:.2f} (${est['per_claim_usd']:.3f}/claim, {est['basis']}), "
+          f"worst case ${est['worst_case_usd']:.2f}, about {est['expected_minutes']} min; budget ${budget:.2f}",
+          file=sys.stderr)
+    if not args.paid:
+        print("Re-run with --paid to start it.", file=sys.stderr)
+        return 2
+    db = args.db or SETS[args.eval_set][0]
+    conn = open_store(db)
+    limits = {"max_steps": MAX_STEPS, "max_cost_usd": MAX_COST_USD, "max_lookups": MAX_LOOKUPS}
+    config = make_config(args.eval_set, labels_path, reviewed, db, len(chosen), model=model, effort=effort,
+                         prompt_version=PROMPT_VERSION, limits=limits,
+                         selection={"per_variant": args.per_variant, "claims": args.claims})
+    out_dir = args.resume or default_out_dir(args.eval_set, model, effort, PROMPT_VERSION)
+    try:
+        summary = run_eval(labels=chosen, conn=conn, run_claim=agent_runner(conn, model=model, effort=effort),
+                           out_dir=out_dir, config=config, budget_usd=budget,
+                           progress=lambda line: print(line, file=sys.stderr, flush=True))
+    except EvalRefused as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
+    finally:
+        conn.close()
+    print_summary(summary)
+    print(f"results in {out_dir}")
+    return 0 if summary.get("complete") else 1
+
+
+def print_summary(s: dict) -> None:
+    if not s.get("n"):
+        print("no claims ran")
+        return
+    print(f"\n{s['n']} claims" + ("" if s.get("complete") else f" (INCOMPLETE: {s.get('stopped')})"))
+    print(f"{'':<14}{'accuracy':>9}{'wrong pay':>11}{'wrong deny':>12}{'clean not paid':>16}")
+    for who, m in s["comparison"].items():
+        oe = "-" if m["over_escalation"] is None else f"{m['over_escalation']:.0%}"
+        print(f"{who:<14}{m['action_accuracy']:>9.0%}{m['wrong_pay']:>11}{m['wrong_deny']:>12}{oe:>16}")
+    if s.get("rules_hard_accuracy"):
+        print(f"rules-hard claims, agent: {s['rules_hard_accuracy']}")
+    print(f"by kind: {s['by_kind']}")
+    print(f"tool use: all required tools {s['tool_use']['all_required_tools']}, mean steps {s['tool_use']['mean_steps']}")
+    print(f"grounding: gold NCD cited {s['grounding']['gold_ncd_cited']}; "
+          f"unknown refs in {len(s['grounding']['claims_with_unknown_refs'])} claims")
+    print(f"approval integrity violations: {s['approval_integrity_violations']}")
+    c, lat = s["cost"], s["latency_s"]
+    print(f"cost ${c['total_usd']:.2f} total, ${c['mean_usd'] or 0:.3f} mean, p95 ${c['p95_usd'] or 0:.3f}; "
+          f"latency p50 {lat['p50']}s p95 {lat['p95']}s; outcomes {s['outcomes']}")
+    for e in s["agent"]["errors"][:15]:
+        print(f"  miss {e['claim_id']} {e['variant']:<32} gold {e['gold']:<25} got {e['got']}")
 
 
 def approvals(args) -> int:
@@ -269,6 +353,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(run_triage(args))
     if args.cmd == "show":
         sys.exit(show(args))
+    if args.cmd == "eval":
+        sys.exit(run_eval_cmd(args))
     if args.cmd == "baseline":
         sys.exit(baseline(args))
     if args.cmd == "approvals":
