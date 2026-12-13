@@ -88,3 +88,42 @@ scaffold; the decisions are mine.
 - **Known limit:** Project 1 finds its prompts and chunks relative to its own source tree. That
   works with the editable path dependency, not with a plain git dependency in CI; CI will skip
   the Project 1 tests until Project 1 packages its prompts or CI checks both repos out side by side.
+
+## 2026-12-12: The agent loop: Tool Runner, with the loop body running the tools (Claude drafted it)
+
+- **What:** `TriageRun` drives `client.beta.messages.tool_runner` with the six tools, Opus 5.5 at
+  effort medium, the server-side refusal fallback, and automatic prompt caching (the system prompt
+  and tool list never change between requests). The prompt is `prompts/triage_v1.md`.
+- **The loop body runs each turn's tools** through `generate_tool_call_response()` (the runner
+  caches the result, so nothing runs twice). That lets it stop before the model sees a fatal error,
+  stop as soon as a proposal is queued, and check the cost limit after the policy tool's own spend.
+  The SDK otherwise turns any exception in a tool into an error message for the model, including a
+  missing API key.
+- **The nudge needed my own copy of the conversation:** the runner always stops on `end_turn`, and
+  `append_messages()` during a turn hands the whole history to the caller. So the loop records each
+  reply and its tool results, and one nudge starts a second runner from that history.
+- **Every run ends in exactly one proposal** (the agent's, or `need_more_info` filed by the code
+  when the run hits a limit, the model refuses or never proposes) or in a logged error with nothing
+  queued. Non-consequential proposals are stored as approved by rule, for the executor to apply.
+- **Grounding check at proposal time:** policy evidence may cite only NCDs that `search_policy` or
+  `lookup_coverage` returned in this run. An NCD from the model's memory is rejected with a message
+  telling it to look the NCD up.
+- **No `strict: true`:** the schemas come from typed signatures and already set
+  `additionalProperties: false`, with enums for the action and the evidence source, and pydantic
+  validates every call before it runs. I didn't check that the generated schemas (optional
+  parameters, nested models) meet strict mode's rules, so I left it off rather than risk 400s.
+- **The prompt was written before any run** and states general triage principles only. It doesn't
+  encode the draft labels' judgment calls (for example AHI 5-14 without symptoms), which would turn
+  the eval into a test of the prompt's wording.
+- **Limits are guesses until the first runs:** 12 replies, $0.60 and 3 lookups per claim. The
+  cost estimate printed by `triage run` ($0.10-0.30 a claim) is also unmeasured.
+- **Tests:** the real runner against scripted responses (`httpx2.MockTransport`): a happy path, the
+  grounding check, a wrong claim ID, the nudge, step and cost limits, the lookup cap, a refusal, and a
+  fatal tool error that never reaches the model.
+- **First live run, a smoke test, not an eval (2026-12-12):** one training claim, CLM-000350 (the
+  annual-cap acupuncture scenario). The agent proposed `recommend_deny`, which matches the draft
+  label, citing the 20 paid visits in the history and "No more than 20 acupuncture treatments may be
+  administered annually" (NCD 30.3.3). It used 3 model replies (it called several tools in parallel)
+  and the free `search_policy`, not `lookup_coverage`. Cost $0.069 (7.1k cache-read, 8.7k
+  cache-write, 1.2k output tokens). It took 55 s, about 35 s of which was loading Project 1's index.
+  It says nothing about accuracy across scenarios; that needs the reviewed labels and the eval.

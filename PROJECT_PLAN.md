@@ -1,6 +1,6 @@
 # Project Plan: Claims Exception Triage Agent
 
-Status: **plan approved 2026-12-06; synthetic data generator and all five read tools built; agent and approvals not yet.** Started 2026-12-06.
+Status: **plan approved 2026-12-06; data generator, the five read tools and the agent loop built (tested offline, not yet run against the API); approval review and executor not yet.** Started 2026-12-06.
 
 Project 2 of the portfolio. Project 1,
 [coverage-policy-assistant](https://github.com/aksh-ay06/coverage-policy-assistant), answers
@@ -83,8 +83,10 @@ Actions `propose_action` accepts:
 | `route_to_clinical_review` | no, it only moves the claim to another queue |
 | `need_more_info` (agent can't decide; says what's missing) | no |
 
-Tool schemas use `strict: true`. Every tool returns structured JSON, and errors come back as
-`is_error` results rather than exceptions, so the agent can recover.
+Tool schemas come from typed signatures (`@beta_tool`): `additionalProperties: false`, the action
+list as an enum, evidence sources as an enum, and every call validated by pydantic before it runs.
+They don't set `strict: true` (see DECISIONS.md). Every tool returns structured JSON, and errors come
+back as `is_error` results rather than exceptions, so the agent can recover.
 
 ## Approval flow
 
@@ -101,7 +103,12 @@ pended claim ──> agent loop (read tools only) ──> propose_action ──>
 ```
 
 - A run ends when the agent calls `propose_action` once or hits its step or cost limit
-  (`need_more_info` on a limit, never a silent stop).
+  (`need_more_info` on a limit, never a silent stop). Built: 12 model replies and $0.60 per claim,
+  lookup_coverage's own calls included; at most 3 lookups; one nudge if the model stops without
+  proposing; a refusal also files `need_more_info`. A tool failure the model can't fix (no
+  credentials, Project 1 missing) stops the run, files nothing, and is logged.
+- `propose_action` checks the proposal first: it must be for the claim being triaged, carry
+  evidence (except `need_more_info`), and cite only NCDs a policy tool returned in this run.
 - The audit log (JSONL) records each run: tool calls and arguments, the proposal, who approved
   it and when, and model, prompt version, tokens, cost and latency, as in Project 1's request log.
 - Evals never execute anything. They score the proposal.

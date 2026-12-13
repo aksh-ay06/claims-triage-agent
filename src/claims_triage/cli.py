@@ -41,6 +41,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     run = sub.add_parser("run", help="triage one pended claim (paid: calls Claude)")
     run.add_argument("claim_id")
+    run.add_argument("--paid", action="store_true",
+                     help="confirm the paid run: Claude agent turns plus any lookup_coverage calls (capped at $0.60)")
+    run.add_argument("--db", type=Path, help="default: $TRIAGE_DB or data/claims-seed7.sqlite")
+    run.add_argument("--queue", type=Path, help="default: $TRIAGE_QUEUE or data/approvals.sqlite")
 
     appr = sub.add_parser("approvals", help="review proposals")
     appr_sub = appr.add_subparsers(dest="approvals_cmd", required=True)
@@ -98,6 +102,36 @@ def show_policy(args) -> int:
     return 0
 
 
+def run_triage(args) -> int:
+    from .agent import MAX_COST_USD, FatalToolError, TriageRun
+    from .approvals import ProposalQueue
+    from .tools.base import open_store
+    from .tools.policy import ProjectOnePolicy
+
+    if not args.paid:
+        print(f"`triage run` calls Claude several times per claim (typically $0.10-0.30, capped at ${MAX_COST_USD:.2f}). "
+              "Re-run with --paid to confirm.", file=sys.stderr)
+        return 2
+    conn = open_store(args.db)
+    queue = ProposalQueue(args.queue)
+    try:
+        r = TriageRun(args.claim_id, conn=conn, policy_client=ProjectOnePolicy(), queue=queue).run()
+    except FatalToolError as e:
+        print(f"run stopped: {e}", file=sys.stderr)
+        return 1
+    finally:
+        conn.close()
+        queue.close()
+    print(json.dumps({
+        "run_id": r.run_id, "claim_id": r.claim_id, "outcome": r.outcome, "proposal": r.proposal, "queued": r.queued,
+        "tool_calls": [f"{c.name}({json.dumps(c.input)}){' ERROR: ' + c.error if c.is_error else ''}"
+                       for c in r.tool_calls],
+        "steps": r.steps, "model": r.served_by or r.model, "cost_usd": r.cost_usd,
+        "agent_cost_usd": r.agent_cost_usd, "policy_cost_usd": r.policy_cost_usd, "latency_ms": r.latency_ms,
+    }, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
     if args.cmd == "data" and args.data_cmd == "generate":
@@ -109,6 +143,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"wrote {db} and {labels} (draft labels: review before any eval run)")
         print(json.dumps(summary, indent=2))
         return
+    if args.cmd == "run":
+        sys.exit(run_triage(args))
     if args.cmd == "show":
         sys.exit(show(args))
     print(f"`triage {args.cmd}` is not built yet (scaffold only; see PROJECT_PLAN.md).", file=sys.stderr)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -32,7 +33,7 @@ class ProposalStatus(str, Enum):
 
 
 class Evidence(BaseModel):
-    source: str = Field(description="Where the fact comes from: 'claim', 'claim_history', 'provider' or 'policy'.")
+    source: Literal["claim", "claim_history", "provider", "policy"] = Field(description="Where the fact comes from.")
     ref: str = Field(description="Record ID or citation, e.g. 'CLM-000123 line 2' or 'NCD 240.4 §B'.")
     fact: str
 
