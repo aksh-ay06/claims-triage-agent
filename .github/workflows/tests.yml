@@ -25,9 +25,9 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving v10 tag is published
         with:
           python-version: ${{ matrix.python-version }}
           enable-cache: true
