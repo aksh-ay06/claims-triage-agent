@@ -127,3 +127,25 @@ scaffold; the decisions are mine.
   and the free `search_policy`, not `lookup_coverage`. Cost $0.069 (7.1k cache-read, 8.7k
   cache-write, 1.2k output tokens). It took 55 s, about 35 s of which was loading Project 1's index.
   It says nothing about accuracy across scenarios; that needs the reviewed labels and the eval.
+
+## 2026-12-13: Approvals: a person decides, plain code executes, every step is audited (Claude drafted it)
+
+- **The gate is code:** the agent can only add proposals. Approve, reject and execute exist only
+  in `triage approvals`, which the agent has no tool for; a test checks its tool list is exactly
+  the six tools. A consequential proposal can't reach the executor without an approval naming a reviewer.
+- **The executor** applies approved proposals only, and only to a claim still `pended` (checked
+  again inside the update, so a double apply is a no-op). The first proposal applied for a claim
+  wins; other open proposals for it become `superseded`. It is the only code that opens the claims
+  store read-write; the tools stay read-only.
+- **Approve executes by default.** I chose one step for the reviewer over a separate apply; `--no-execute`
+  keeps them apart. Routing and need-more-info are approved by rule and applied by `approvals apply`.
+- **Records requests are recorded, never sent:** the audit event names the provider NPI and says `sent: false`.
+- **Audit trail in SQLite, not JSONL:** the plan said JSONL. A table in the queue database lets me
+  query a claim's history, and triggers make it append-only. The agent's run log stays JSONL.
+- **A rejection needs a note,** because `--rerun` passes it to a new agent run, which may reach the
+  same action again only if it says why. The reviewer's note is trusted input (an internal person),
+  unlike submitter notes.
+- **Known gap:** the smoke run's proposal (P-41a55b6864) was queued before the audit table existed,
+  so its trail starts at the reviewer's decision.
+- **Tests:** 19, including the invariant that no consequential action runs without approval
+  (single and batch executor), supersession, non-pended claims, append-only triggers and the CLI.

@@ -1,9 +1,10 @@
-"""`triage` command line. Subcommands are stubs until each piece is built."""
+"""`triage` command line."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -46,15 +47,85 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--db", type=Path, help="default: $TRIAGE_DB or data/claims-seed7.sqlite")
     run.add_argument("--queue", type=Path, help="default: $TRIAGE_QUEUE or data/approvals.sqlite")
 
-    appr = sub.add_parser("approvals", help="review proposals")
+    appr = sub.add_parser("approvals", help="review proposals; approve executes (a person's step, not the agent's)")
+    appr.add_argument("--queue", type=Path, help="default: $TRIAGE_QUEUE or data/approvals.sqlite")
+    appr.add_argument("--db", type=Path, help="claims store the executor writes; default: $TRIAGE_DB or data/claims-seed7.sqlite")
     appr_sub = appr.add_subparsers(dest="approvals_cmd", required=True)
-    appr_sub.add_parser("list")
-    for name in ("show", "approve", "reject"):
-        a = appr_sub.add_parser(name)
-        a.add_argument("proposal_id")
-        if name == "reject":
-            a.add_argument("--note", required=True)
+    lst = appr_sub.add_parser("list", help="proposals waiting for a decision (or --status / --all)")
+    lst.add_argument("--status", default="pending_approval")
+    lst.add_argument("--all", action="store_true")
+    appr_sub.add_parser("show", help="one proposal with its evidence and audit events").add_argument("proposal_id")
+    reviewer_help = "who is deciding; default: $TRIAGE_REVIEWER"
+    ap = appr_sub.add_parser("approve", help="approve a pending proposal and execute it")
+    ap.add_argument("proposal_id")
+    ap.add_argument("--reviewer", default=os.environ.get("TRIAGE_REVIEWER"), help=reviewer_help)
+    ap.add_argument("--note")
+    ap.add_argument("--no-execute", action="store_true", help="approve only; run `approvals apply` later")
+    rj = appr_sub.add_parser("reject", help="reject with a note; --rerun --paid triages the claim again with it")
+    rj.add_argument("proposal_id")
+    rj.add_argument("--note", required=True)
+    rj.add_argument("--reviewer", default=os.environ.get("TRIAGE_REVIEWER"), help=reviewer_help)
+    rj.add_argument("--rerun", action="store_true", help="start a new agent run that reads the note (paid)")
+    rj.add_argument("--paid", action="store_true", help="confirm the paid rerun")
+    appr_sub.add_parser("apply", help="execute every approved proposal (routing and need-more-info are approved by rule)")
+    lg = appr_sub.add_parser("log", help="audit events")
+    lg.add_argument("--claim")
+    lg.add_argument("--proposal")
     return p
+
+
+def approvals(args) -> int:
+    from .approvals import ProposalQueue, ReviewError
+    from .tools.base import db_path
+
+    queue = ProposalQueue(args.queue)
+    claims_db = args.db or db_path()
+    try:
+        cmd = args.approvals_cmd
+        if cmd == "list":
+            rows = queue.all(None if args.all else args.status)
+            if not rows:
+                print("no proposals" + ("" if args.all else f" with status {args.status}"))
+            for r in rows:
+                print(f"{r['proposal_id']}  {r['claim_id']}  {r['action']:<25} {r['status']:<17} "
+                      f"by {r['proposed_by']:<6} conf {r['confidence']:.2f}  {r['created_at']}")
+            return 0
+        if cmd == "show":
+            p = queue.get(args.proposal_id)
+            if p is None:
+                raise ReviewError(f"no proposal {args.proposal_id}")
+            print(json.dumps({**p, "audit": queue.events(proposal_id=args.proposal_id)}, indent=2))
+            return 0
+        if cmd == "log":
+            for e in queue.events(args.claim, args.proposal):
+                print(f"{e['ts']}  {e['proposal_id']}  {e['claim_id']}  {e['event']:<10} {e['actor']:<12} "
+                      f"{json.dumps(e['detail'])}")
+            return 0
+        if cmd == "apply":
+            print(json.dumps(queue.execute_approved(claims_db), indent=2))
+            return 0
+        if cmd == "approve":
+            p = queue.approve(args.proposal_id, args.reviewer, args.note)
+            out = {"approved": p["proposal_id"], "action": p["action"], "claim_id": p["claim_id"]}
+            if not args.no_execute:
+                out["executed"] = queue.execute(args.proposal_id, claims_db)
+            print(json.dumps(out, indent=2))
+            return 0
+        if cmd == "reject":
+            if args.rerun and not args.paid:
+                raise ReviewError("--rerun starts a paid agent run; add --paid to confirm (nothing was rejected)")
+            p = queue.reject(args.proposal_id, args.reviewer, args.note)
+            print(json.dumps({"rejected": p["proposal_id"], "claim_id": p["claim_id"], "note": p["note"]}, indent=2))
+            if args.rerun:
+                queue.close()
+                return do_run(p["claim_id"], args.db, args.queue, rejected={"action": p["action"], "note": p["note"]})
+            return 0
+    except ReviewError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    finally:
+        queue.close()
+    return 2
 
 
 def show(args) -> int:
@@ -103,19 +174,25 @@ def show_policy(args) -> int:
 
 
 def run_triage(args) -> int:
-    from .agent import MAX_COST_USD, FatalToolError, TriageRun
+    from .agent import MAX_COST_USD
+
+    if not args.paid:
+        print(f"`triage run` calls Claude several times per claim (the first run cost $0.07; capped at ${MAX_COST_USD:.2f}). "
+              "Re-run with --paid to confirm.", file=sys.stderr)
+        return 2
+    return do_run(args.claim_id, args.db, args.queue)
+
+
+def do_run(claim_id: str, db: Path | None, queue_path: Path | None, rejected: dict | None = None) -> int:
+    from .agent import FatalToolError, TriageRun
     from .approvals import ProposalQueue
     from .tools.base import open_store
     from .tools.policy import ProjectOnePolicy
 
-    if not args.paid:
-        print(f"`triage run` calls Claude several times per claim (typically $0.10-0.30, capped at ${MAX_COST_USD:.2f}). "
-              "Re-run with --paid to confirm.", file=sys.stderr)
-        return 2
-    conn = open_store(args.db)
-    queue = ProposalQueue(args.queue)
+    conn = open_store(db)
+    queue = ProposalQueue(queue_path)
     try:
-        r = TriageRun(args.claim_id, conn=conn, policy_client=ProjectOnePolicy(), queue=queue).run()
+        r = TriageRun(claim_id, conn=conn, policy_client=ProjectOnePolicy(), queue=queue, rejected=rejected).run()
     except FatalToolError as e:
         print(f"run stopped: {e}", file=sys.stderr)
         return 1
@@ -147,8 +224,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(run_triage(args))
     if args.cmd == "show":
         sys.exit(show(args))
-    print(f"`triage {args.cmd}` is not built yet (scaffold only; see PROJECT_PLAN.md).", file=sys.stderr)
-    sys.exit(2)
+    if args.cmd == "approvals":
+        sys.exit(approvals(args))
 
 
 if __name__ == "__main__":

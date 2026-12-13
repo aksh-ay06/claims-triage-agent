@@ -29,7 +29,8 @@ class ProposalStatus(str, Enum):
     PENDING_APPROVAL = "pending_approval"
     APPROVED = "approved"
     REJECTED = "rejected"
-    APPLIED = "applied"  # non-consequential actions, and approved ones after the executor ran
+    APPLIED = "applied"  # the executor carried it out
+    SUPERSEDED = "superseded"  # another proposal for the same claim was applied first
 
 
 class Evidence(BaseModel):

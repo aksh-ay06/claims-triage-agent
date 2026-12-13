@@ -102,8 +102,12 @@ def message_cost(model: str, usage) -> float:
 class TriageRun:
     def __init__(self, claim_id: str, *, conn: sqlite3.Connection, policy_client: policy.PolicyClient,
                  queue: ProposalQueue, client=None, model: str | None = None, effort: str | None = None,
-                 max_steps: int = MAX_STEPS, max_cost_usd: float = MAX_COST_USD, log_path: Path | None = RUN_LOG):
+                 max_steps: int = MAX_STEPS, max_cost_usd: float = MAX_COST_USD, log_path: Path | None = RUN_LOG,
+                 rejected: dict | None = None):
+        """rejected: a proposal a reviewer rejected for this claim (its action and the reviewer's note);
+        the rerun starts from that feedback."""
         self.claim_id = claim_id
+        self.rejected = rejected
         self.conn = conn
         self.policy = policy_client
         self.queue = queue
@@ -244,7 +248,7 @@ class TriageRun:
         as_of = self.conn.execute("SELECT value FROM meta WHERE key = 'as_of'").fetchone()[0]
         # Our own copy of the conversation: each reply and its tool results. The runner stops on end_turn
         # whatever the caller appends, so a nudge has to start a second runner from this history.
-        history: list = [{"role": "user", "content": f"Triage pended claim {self.claim_id}. Today is {as_of}."}]
+        history: list = [{"role": "user", "content": self.first_message(as_of)}]
         nudged = False
         self.result.outcome = "limit_steps"  # unless something below ends the run first
         while self.result.steps < self.max_steps:
@@ -293,6 +297,15 @@ class TriageRun:
                 return
             history.append({"role": "user", "content": NUDGE})
             nudged = True
+
+    def first_message(self, as_of: str) -> str:
+        text = f"Triage pended claim {self.claim_id}. Today is {as_of}."
+        if self.rejected:
+            text += (f"\n\nA claims reviewer rejected an earlier proposal for this claim "
+                     f"({self.rejected['action']}) with this note: \"{self.rejected['note']}\"\n"
+                     "Take the reviewer's feedback into account. You may reach the same action again only "
+                     "if the records and the policy still support it, and then say why in your rationale.")
+        return text
 
     def _file_system_proposal(self) -> None:
         p = Proposal(claim_id=self.claim_id, action=Action.NEED_MORE_INFO, confidence=0.0, evidence=[],

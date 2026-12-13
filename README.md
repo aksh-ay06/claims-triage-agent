@@ -8,7 +8,7 @@ SIU referrals only take effect after a person approves them; the agent has no to
 
 All claims, members and providers are **synthetic**, generated from a fixed seed. No PHI.
 
-> Status: **data generator, read tools and agent loop built and tested offline; not yet run against the API. Approval review and executor not yet.** The plan is
+> Status: **data generator, read tools, agent loop and approvals built; one live smoke run. Next: label review and the eval.** The plan is
 > approved ([PROJECT_PLAN.md](PROJECT_PLAN.md)); the design decisions are in [DECISIONS.md](DECISIONS.md).
 
 ## Quickstart
@@ -31,7 +31,20 @@ uv run triage show coverage "Is CPAP covered for an AHI of 8?" --paid   # paid: 
 # triage one pended claim: Opus 5.5 with the six tools; the proposal goes to data/approvals.sqlite,
 # the run to logs/runs.jsonl. Paid: several Claude calls, capped at $0.60 a claim.
 uv run triage run CLM-000350 --paid
+
+# review: a person approves or rejects; approve executes (the agent can't reach any of this)
+export TRIAGE_REVIEWER=your-name             # or pass --reviewer
+uv run triage approvals list                 # pending_approval by default; --all for everything
+uv run triage approvals show P-...           # the proposal, its evidence, its audit events
+uv run triage approvals approve P-... --note "checked the history"   # approves, then executes
+uv run triage approvals reject P-... --note "AHI below 15" --rerun --paid   # rerun reads the note
+uv run triage approvals apply                # executes routing proposals (approved by rule)
+uv run triage approvals log --claim CLM-000350
 ```
+
+Executing changes the claim's status in the local claims store (`denied`, `paid`,
+`records_requested`, `siu_review`, `clinical_review`, `examiner_review`). `triage data generate`
+rebuilds the store from scratch.
 
 The agent tests (`tests/test_agent.py`) drive the real SDK Tool Runner against scripted API
 responses through a mock HTTP transport, so they check the requests, the tools run and every way a

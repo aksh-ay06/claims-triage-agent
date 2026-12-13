@@ -1,6 +1,6 @@
 # Project Plan: Claims Exception Triage Agent
 
-Status: **plan approved 2026-12-06; data generator, the five read tools and the agent loop built (tested offline, not yet run against the API); approval review and executor not yet.** Started 2026-12-06.
+Status: **plan approved 2026-12-06; data generator, read tools, agent loop and approvals (review, executor, audit trail) built; one live smoke run. Next: label review, then the eval.** Started 2026-12-06.
 
 Project 2 of the portfolio. Project 1,
 [coverage-policy-assistant](https://github.com/aksh-ay06/coverage-policy-assistant), answers
@@ -109,8 +109,15 @@ pended claim ──> agent loop (read tools only) ──> propose_action ──>
   credentials, Project 1 missing) stops the run, files nothing, and is logged.
 - `propose_action` checks the proposal first: it must be for the claim being triaged, carry
   evidence (except `need_more_info`), and cite only NCDs a policy tool returned in this run.
-- The audit log (JSONL) records each run: tool calls and arguments, the proposal, who approved
-  it and when, and model, prompt version, tokens, cost and latency, as in Project 1's request log.
+- Two logs. `logs/runs.jsonl` records each agent run: tool calls and arguments, the proposal,
+  model, prompt version, tokens, cost and latency, as in Project 1's request log. The
+  `audit_events` table in the queue database records every proposal's life: proposed, approved
+  or rejected (by whom, with the note), applied (the claim's status change) or superseded. It is
+  append-only, enforced by triggers.
+- Built (2026-12-13): `triage approvals list | show | approve | reject | apply | log`. Approve
+  executes by default. The executor applies only approved proposals, only to a claim that is still
+  pended, and supersedes any other open proposal for that claim. A records request is recorded,
+  never sent. `reject --note ... --rerun --paid` starts a new run that reads the note.
 - Evals never execute anything. They score the proposal.
 
 ## Data (synthetic)
