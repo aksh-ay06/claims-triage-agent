@@ -13,6 +13,8 @@ dependencies = [
 llm = ["anthropic>=2.17"]
 # Project 1 as the policy tool, imported in-process (pulls sentence-transformers for hybrid retrieval).
 policy = ["coverage-assistant[hybrid,llm]"]
+# The HTTP API (`uvicorn claims_triage.api:app`) and the Docker image.
+api = ["fastapi>=0.115", "uvicorn>=0.30"]
 
 [project.scripts]
 triage = "claims_triage.cli:main"
@@ -23,6 +25,7 @@ coverage-assistant = { path = "../coverage-policy-assistant", editable = true }
 [dependency-groups]
 dev = [
     "pytest>=8",
+    "httpx>=0.27",  # FastAPI's test client
 ]
 
 [build-system]

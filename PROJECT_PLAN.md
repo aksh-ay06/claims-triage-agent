@@ -226,7 +226,8 @@ fact checked against the record it cites (`evidence_check.py`, no LLM; also `tri
 - Synthetic store: SQLite (stdlib `sqlite3`), so claim-history queries are real queries.
 - Project 1 as a uv path dependency (`coverage-assistant`, extras `hybrid` and `llm`).
 - Credentials: `ant auth login` or `ANTHROPIC_API_KEY`, never printed or committed.
-- Later: FastAPI with `/triage` and `/approvals` endpoints, and a Dockerfile.
+- FastAPI with `/triage` and `/approvals` endpoints, and a Dockerfile. Built 2026-12-13
+  (`src/claims_triage/api.py`, `Dockerfile`); the image is built and smoke-tested in CI.
 
 ## Design decisions (2026-12-06)
 

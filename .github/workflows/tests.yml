@@ -35,7 +35,7 @@ jobs:
       # --frozen: install exactly what uv.lock pins, without re-resolving (Project 1's path source
       # isn't checked out here, and the `policy` extra that needs it isn't installed).
       - name: Install
-        run: uv sync --frozen --extra llm
+        run: uv sync --frozen --extra llm --extra api
 
       - name: Test
         run: uv run --frozen pytest -q

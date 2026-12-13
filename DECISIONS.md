@@ -825,3 +825,27 @@ scaffold; the decisions are mine.
 - **Limit:** this metric is strict. A call can be unneeded without being a repeat or a failure, for
   example a history fetch that changes nothing. Judging that would need per-scenario rules, and I
   haven't written them.
+
+## 2026-12-13: the HTTP API and the Docker image
+
+- **The API is a thin layer over the CLI's pieces.** It uses the same read tools, the same queue and
+  audit log, and the same executor. The agent still only proposes. Approve and reject are separate
+  endpoints, and a claim changes only when an approval is executed.
+- **Paid calls have to be confirmed**, as `--paid` does in the CLI. `POST /triage` without
+  `"confirm_paid": true` returns 402 before anything runs, and so does a reject that asks for a rerun.
+- **No authentication.** It's a localhost demo like Project 1's, so the reviewer name is
+  self-asserted. A real deployment would take the reviewer from a login, and the audit log would record
+  that identity. This is the biggest gap between the demo and something an examiner could use.
+- **Project 1 in the image:** `uv.lock` expects Project 1 at `../coverage-policy-assistant`. The
+  Dockerfile downloads it from GitHub, pinned to commit `c1f87e0`, and puts it there. It builds the
+  NCD index at build time as Project 1's own image does: CPU-only PyTorch, NCDs downloaded from CMS
+  that day. The seed-7 training claims are generated into the image.
+- **Tests:** six API tests use FastAPI's test client and a fake run function, so no API calls. They
+  cover the paid gate, approve-then-execute, approve without executing, a reject that needs a note,
+  a rerun that receives the reviewer's note, and the error codes (404, 409, 422, 503). I also started
+  the real server against the training store: all nine routes, `/docs`, and a 402 on an unconfirmed
+  triage.
+- **Docker wasn't available on my machine**, so a `docker` workflow builds the image on GitHub. It
+  starts the container and checks the free endpoints, the 402, and that Project 1's index loads and
+  answers a search. It runs when the Dockerfile, dependencies, source or prompts change.
+- **CI** now installs the `api` extra too, so the API tests run there.

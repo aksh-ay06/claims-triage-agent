@@ -1,0 +1,52 @@
+# Builds the Docker image and checks the running container. Free endpoints only: no credentials and
+# no paid calls. Runs when the image's inputs change, and on demand.
+name: docker
+
+on:
+  push:
+    branches: [main]
+    paths: [Dockerfile, .dockerignore, pyproject.toml, uv.lock, "src/**", "prompts/**", .github/workflows/docker.yml]
+  pull_request:
+    paths: [Dockerfile, .dockerignore, pyproject.toml, uv.lock, "src/**", "prompts/**", .github/workflows/docker.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: docker build -t claims-triage .
+
+      - name: Start
+        run: |
+          docker run -d --name triage -p 127.0.0.1:8000:8000 claims-triage
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/health && break; sleep 2; done
+
+      - name: Smoke test (free endpoints)
+        run: |
+          set -eux
+          curl -fsS http://127.0.0.1:8000/health | python3 -c "import json,sys; h=json.load(sys.stdin); assert h['status']=='ok' and h['claims']['pended']==100, h"
+          curl -fsS "http://127.0.0.1:8000/claims?limit=3" | python3 -c "import json,sys; assert len(json.load(sys.stdin))==3"
+          curl -fsS http://127.0.0.1:8000/claims/CLM-000001 | python3 -c "import json,sys; assert json.load(sys.stdin)['claim_id']=='CLM-000001'"
+          curl -fsS http://127.0.0.1:8000/approvals | python3 -c "import json,sys; assert json.load(sys.stdin)==[]"
+          # a triage run is paid: without confirm_paid it is refused before anything runs
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' \
+                 -d '{"claim_id":"CLM-000001"}' http://127.0.0.1:8000/triage)
+          test "$code" = 402
+          # Project 1's index is in the image: the policy tool loads and searches without credentials
+          docker exec triage python -c "from claims_triage.tools.policy import ProjectOnePolicy; hits = ProjectOnePolicy().search('CPAP obstructive sleep apnea', 3); assert hits, hits; print([h.get('ncd_id') for h in hits])"
+          docker image ls claims-triage --format '{{.Size}}'
+
+      - name: Logs
+        if: always()
+        run: docker logs triage || true

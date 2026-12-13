@@ -16,7 +16,7 @@ All claims, members and providers are **synthetic**, generated from a fixed seed
 ## Quickstart
 
 ```bash
-uv sync --extra llm          # core, the SDK and dev tools; no API calls, no Project 1
+uv sync --extra llm --extra api   # core, the SDK, the HTTP API and dev tools; no API calls, no Project 1
 uv run pytest                # what CI runs (.github/workflows/tests.yml); Project 1 tests skip without it
 uv run triage data generate --seed 7   # data/claims-seed7.sqlite + draft labels in evals/drafts/
 uv run triage data generate --set heldout   # 30 held-out claims, seed 11: data/claims-heldout-seed11.sqlite
@@ -58,6 +58,35 @@ uv run triage approvals reject P-... --note "AHI below 15" --rerun --paid   # re
 uv run triage approvals apply                # executes routing proposals (approved by rule)
 uv run triage approvals log --claim CLM-000350
 ```
+
+## HTTP API and Docker
+
+The same tools, queue and approval gate over HTTP (`src/claims_triage/api.py`). Open `/docs` for
+the request shapes. It's a localhost demo: there's no login, so the reviewer name is whatever the
+caller sends.
+
+| Endpoint | What it does | Paid |
+|---|---|---|
+| `GET /health` | claims by status, proposals by status, prompt version | no |
+| `GET /claims?status=pended` | the exceptions queue; `GET /claims/{id}` is one claim in full | no |
+| `POST /triage` | runs the agent on one claim; the proposal joins the queue | yes: needs `"confirm_paid": true` (else 402) |
+| `GET /approvals`, `GET /approvals/{id}` | pending proposals; one with its audit trail | no |
+| `POST /approvals/{id}/approve` | a person approves; the executor applies it unless `"execute": false` | no |
+| `POST /approvals/{id}/reject` | a person rejects with a note; `"rerun": true` reruns the agent with it | only with a rerun |
+| `GET /audit?claim_id=` | the append-only audit log | no |
+
+```bash
+uv sync --extra llm --extra api --extra policy   # the policy tool needs Project 1 beside this repo
+uv run uvicorn claims_triage.api:app --port 8000 # TRIAGE_DB / TRIAGE_QUEUE pick the stores
+
+docker build -t claims-triage .                  # Project 1 (pinned commit), its NCD index and seed-7 claims built in
+docker run --rm -p 127.0.0.1:8000:8000 -e ANTHROPIC_API_KEY claims-triage
+```
+
+The image installs CPU-only PyTorch and downloads the NCDs from CMS at build time, so its corpus can
+differ from the one the evals ran on. In a container, credentials come from `ANTHROPIC_API_KEY`:
+an `ant auth login` profile on the host isn't visible inside it. The `docker` workflow builds the
+image and checks the free endpoints on every change to its inputs.
 
 Executing changes the claim's status in the local claims store (`denied`, `paid`,
 `records_requested`, `siu_review`, `clinical_review`, `examiner_review`). `triage data generate`
