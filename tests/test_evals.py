@@ -138,8 +138,15 @@ def test_heldout_guards(tmp_path):
     (results / "run1").mkdir(parents=True)
     (results / "run1" / "summary.json").write_text(
         json.dumps({"config": {"set": "heldout2", "prompt_version": "triage-v1"}}), encoding="utf-8")
-    with pytest.raises(EvalRefused, match="runs there once"):
-        check_heldout_not_run("heldout2", "triage-v1", results)
+    with pytest.raises(EvalRefused, match="runs there once per model"):
+        check_heldout_not_run("heldout2", "triage-v1", results)  # a config without a model is Opus 5.5
+    check_heldout_not_run("heldout2", "triage-v1", results, model="claude-sonnet-5-5")  # another model may
+    (results / "run2").mkdir()
+    (results / "run2" / "summary.json").write_text(json.dumps(
+        {"config": {"set": "heldout2", "prompt_version": "triage-v1", "model": "claude-sonnet-5-5"}}), encoding="utf-8")
+    with pytest.raises(EvalRefused, match="once per model"):
+        check_heldout_not_run("heldout2", "triage-v1", results, model="claude-sonnet-5-5")
+    check_heldout_not_run("heldout2", "triage-v1", results, model="claude-haiku-5-5")
     check_heldout_not_run("heldout2", "triage-v2", results)  # another version may run once
     check_heldout_not_run("training", "triage-v1", results)
     with pytest.raises(EvalRefused, match="written from"):
@@ -166,6 +173,17 @@ def test_estimate_uses_the_run_log(tmp_path):
     e = estimate(10, "m", 0.6, log)
     assert e["per_claim_usd"] == pytest.approx(0.06) and e["expected_usd"] == pytest.approx(0.6)
     assert e["worst_case_usd"] == 6.0
+
+
+def test_estimate_reprices_the_default_models_tokens_for_a_new_model(tmp_path):
+    log = tmp_path / "runs.jsonl"
+    log.write_text(json.dumps({"model": "claude-opus-5-5", "outcome": "proposed", "cost_usd": 0.07, "latency_ms": 30000,
+                               "input_tokens": 10000, "output_tokens": 1000, "cache_read_tokens": 20000,
+                               "cache_write_tokens": 0, "policy_cost_usd": 0.0}), encoding="utf-8")
+    e = estimate(30, "claude-sonnet-5-5", 0.6, log)
+    assert e["per_claim_usd"] == pytest.approx((10000 * 2 + 1000 * 10 + 20000 * 0.10) / 1e6)
+    assert "at claude-sonnet-5-5 prices" in e["basis"]
+    assert estimate(30, "claude-opus-5-5", 0.6, log)["per_claim_usd"] == pytest.approx(0.07)
 
 
 def test_unnecessary_calls_count_repeats_and_failures_but_not_the_unopened_check():

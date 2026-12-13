@@ -61,6 +61,9 @@ PRICES = {
     "claude-sonnet-5-5": (2.00, 10.00, 0.10),
     "claude-haiku-5-5": (0.10, 0.50, 0.01),
 }
+MODELS = tuple(PRICES)
+# Claude Haiku 5.5 has no server-side refusal fallback: the parameter is sent only to models that take it.
+SERVER_FALLBACK = {"claude-opus-5-5", "claude-sonnet-5-5"}
 
 # Proposals that say "the records don't settle it": checked once against attachments left unopened.
 ASKS_FOR_MORE = frozenset({Action.REQUEST_RECORDS, Action.NEED_MORE_INFO})
@@ -298,6 +301,8 @@ class TriageRun:
         nudged = False
         self.result.outcome = "limit_steps"  # unless something below ends the run first
         while self.result.steps < self.max_steps:
+            fallback = ({"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+                        if self.model in SERVER_FALLBACK else {})
             runner = client.beta.messages.tool_runner(
                 model=self.model,
                 max_tokens=16000,
@@ -308,8 +313,7 @@ class TriageRun:
                 output_config={"effort": self.effort},
                 cache_control={"type": "ephemeral"},
                 # Server-side refusal fallback: if the model declines, the API retries on a fallback model.
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
+                **fallback,
             )
             ended_without_tools = False
             for message in runner:

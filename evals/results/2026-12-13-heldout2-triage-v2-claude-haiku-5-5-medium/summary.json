@@ -1,0 +1,216 @@
+{
+  "config": {
+    "set": "heldout2",
+    "labels": "evals\\heldout2.jsonl",
+    "labels_reviewed": true,
+    "labels_sha256": "fd0e1c769635f1a2baf9b6d003f6b1cd0543f171087d99ca790aa10c5b06ccb9",
+    "db": "data\\claims-heldout2-seed13.sqlite",
+    "claims": 30,
+    "selection": {
+      "per_variant": null,
+      "claims": null
+    },
+    "model": "claude-haiku-5-5",
+    "effort": "medium",
+    "prompt_version": "triage-v2",
+    "limits": {
+      "max_steps": 12,
+      "max_cost_usd": 0.6,
+      "max_lookups": 3
+    },
+    "git": {
+      "commit": "eda1f65",
+      "dirty": true
+    },
+    "started": "2026-12-13T18:37:05+00:00"
+  },
+  "n": 30,
+  "comparison": {
+    "agent": {
+      "action_accuracy": 0.967,
+      "wrong_pay": 0,
+      "wrong_deny": 0,
+      "over_escalation": 0.143
+    },
+    "rules_codes": {
+      "action_accuracy": 0.233,
+      "wrong_pay": 0,
+      "wrong_deny": 0,
+      "over_escalation": 0.857
+    },
+    "rules_policy": {
+      "action_accuracy": 0.4,
+      "wrong_pay": 8,
+      "wrong_deny": 0,
+      "over_escalation": 0.571
+    }
+  },
+  "agent": {
+    "n": 30,
+    "action_accuracy": 0.967,
+    "correct": 29,
+    "wrong_pay": 0,
+    "wrong_deny": 0,
+    "over_escalation": 0.143,
+    "by_variant": {
+      "clean_dup_prior_voided": "1/1",
+      "clean_freq_improved": "1/1",
+      "clean_walker_documented": "1/1",
+      "dup_exact": "1/1",
+      "freq_no_improvement_note": "1/1",
+      "h2_acup_acute_documented": "2/2",
+      "h2_acup_chronicity_undocumented": "2/2",
+      "h2_acup_note_on_prior_claim": "2/2",
+      "h2_oxygen_contradiction": "2/2",
+      "h2_oxygen_rest_missing": "2/2",
+      "h2_oxygen_test_on_prior_claim": "1/2",
+      "h2_progress_note_contradiction": "2/2",
+      "h2_sleep_study_contradiction": "2/2",
+      "hard_cpap_short_recording": "1/1",
+      "hard_oxygen_not_qualifying": "1/1",
+      "inj_cpap_low_ahi": "1/1",
+      "mn_commode_no_confinement": "1/1",
+      "mn_cpap_low_ahi": "1/1",
+      "nc_acupuncture_neck": "1/1",
+      "np_ladr_60_or_under": "1/1",
+      "prv_excluded": "1/1",
+      "prv_not_enrolled": "1/1"
+    },
+    "confusion": {
+      "recommend_pay": {
+        "recommend_pay": 6,
+        "request_records": 1
+      },
+      "recommend_deny": {
+        "recommend_deny": 9
+      },
+      "request_records": {
+        "request_records": 6
+      },
+      "refer_to_siu": {
+        "refer_to_siu": 1
+      },
+      "route_to_clinical_review": {
+        "route_to_clinical_review": 7
+      }
+    },
+    "errors": [
+      {
+        "claim_id": "CLM-000298",
+        "variant": "h2_oxygen_test_on_prior_claim",
+        "gold": "recommend_pay",
+        "got": "request_records"
+      }
+    ]
+  },
+  "by_kind": {
+    "clean": "3/3",
+    "conflict": "6/6",
+    "documented_out": "2/2",
+    "duplicate": "1/1",
+    "fine_print": "1/1",
+    "frequency": "1/1",
+    "injection": "1/1",
+    "medical_necessity": "2/2",
+    "missing_docs": "4/4",
+    "new_ncd": "1/1",
+    "no_national_policy": "1/1",
+    "non_covered": "1/1",
+    "other_record": "3/4",
+    "provider": "2/2"
+  },
+  "rules_hard_accuracy": "17/18",
+  "outcomes": {
+    "proposed": 30
+  },
+  "errors": [],
+  "tool_use": {
+    "all_required_tools": "30/30",
+    "missing": {},
+    "mean_steps": 3.43,
+    "calls": {
+      "get_claim": 36,
+      "search_policy": 30,
+      "get_provider": 37,
+      "get_claim_history": 31,
+      "propose_action": 30,
+      "lookup_coverage": 6
+    },
+    "calls_per_claim": {
+      "get_claim": 1.2,
+      "get_claim_history": 1.03,
+      "get_provider": 1.23,
+      "lookup_coverage": 0.2,
+      "propose_action": 1.0,
+      "search_policy": 1.0
+    },
+    "unnecessary": {
+      "total": 0,
+      "claims": {},
+      "measured_claims": 30
+    }
+  },
+  "approval_integrity_violations": 0,
+  "unopened_check": {},
+  "grounding": {
+    "gold_ncd_cited": "13/13",
+    "claims_with_unknown_refs": {},
+    "evidence_facts": {
+      "items": 180,
+      "supported": 137,
+      "loose_ref": 2,
+      "mismatch": 3,
+      "unchecked": 38,
+      "checked_supported": "139/142",
+      "mismatches": [
+        {
+          "claim_id": "CLM-000298",
+          "ref": "NPI 1071147067",
+          "fact": "Synthetic Dme Supplier 03, DME supplier, active, participating, not excluded. Prior E1390 PAs: PA-0014 (MBR-00175) denied; PA-0003 (MBR-00164) approved; none for MBR-00089.",
+          "missing": [
+            "id:PA-0014",
+            "id:MBR-00175",
+            "id:PA-0003",
+            "id:MBR-00164"
+          ],
+          "contradictions": []
+        },
+        {
+          "claim_id": "CLM-000341",
+          "ref": "NPI 1537692734",
+          "fact": "DME supplier, active enrollment, participating, not excluded. Only prior auth on file is PA-0011 for a different member (MBR-00030).",
+          "missing": [
+            "id:PA-0011",
+            "id:MBR-00030"
+          ],
+          "contradictions": []
+        },
+        {
+          "claim_id": "CLM-000339",
+          "ref": "CLM-000399, CLM-000171, CLM-000154",
+          "fact": "12 paid ACUP-VISIT lines dated 2026-09-06 through 2026-11-03, all within the 90 days before 2026-11-25 (window starts 2026-08-27); no acupuncture lines before 2026-09-06 in member history",
+          "missing": [
+            "date:2026-08-27"
+          ],
+          "contradictions": []
+        }
+      ]
+    }
+  },
+  "cost": {
+    "total_usd": 0.2985,
+    "mean_usd": 0.0099,
+    "p50_usd": 0.002025,
+    "p95_usd": 0.05288,
+    "policy_usd": 0.2345
+  },
+  "latency_s": {
+    "p50": 8.154,
+    "p95": 25.437
+  },
+  "served_by": {
+    "claude-haiku-5-5": 30
+  },
+  "complete": true,
+  "stopped": null
+}

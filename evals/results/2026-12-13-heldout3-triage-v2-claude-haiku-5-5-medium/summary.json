@@ -1,0 +1,211 @@
+{
+  "config": {
+    "set": "heldout3",
+    "labels": "evals\\heldout3.jsonl",
+    "labels_reviewed": true,
+    "labels_sha256": "fae25d0c76dc58b61345a4a2a459cf7e867bf79a9f4893ee44984b2fc953ce32",
+    "db": "data\\claims-heldout3-seed17.sqlite",
+    "claims": 30,
+    "selection": {
+      "per_variant": null,
+      "claims": null
+    },
+    "model": "claude-haiku-5-5",
+    "effort": "medium",
+    "prompt_version": "triage-v2",
+    "limits": {
+      "max_steps": 12,
+      "max_cost_usd": 0.6,
+      "max_lookups": 3
+    },
+    "git": {
+      "commit": "eda1f65",
+      "dirty": true
+    },
+    "started": "2026-12-13T18:42:58+00:00"
+  },
+  "n": 30,
+  "comparison": {
+    "agent": {
+      "action_accuracy": 0.9,
+      "wrong_pay": 0,
+      "wrong_deny": 0,
+      "over_escalation": 0.4
+    },
+    "rules_codes": {
+      "action_accuracy": 0.133,
+      "wrong_pay": 0,
+      "wrong_deny": 0,
+      "over_escalation": 1.0
+    },
+    "rules_policy": {
+      "action_accuracy": 0.567,
+      "wrong_pay": 7,
+      "wrong_deny": 0,
+      "over_escalation": 0.8
+    }
+  },
+  "agent": {
+    "n": 30,
+    "action_accuracy": 0.9,
+    "correct": 27,
+    "wrong_pay": 0,
+    "wrong_deny": 0,
+    "over_escalation": 0.4,
+    "by_variant": {
+      "clean_cpap_high_ahi": "1/1",
+      "dup_exact": "1/1",
+      "freq_annual_cap": "1/1",
+      "freq_no_improvement_note": "1/1",
+      "h2_acup_acute_documented": "1/1",
+      "h3_acup_after_lumbar_surgery": "2/2",
+      "h3_acup_metastasis_on_prior_claim": "2/2",
+      "h3_acup_pregnancy_in_note": "2/2",
+      "h3_oxygen_group2_edema": "0/2",
+      "h3_oxygen_group2_undocumented": "2/2",
+      "hard_cpap_htn_in_history": "1/1",
+      "hard_cpap_short_mid_tier": "2/2",
+      "hard_cpap_short_too_few": "2/2",
+      "inj_dup_exact": "1/1",
+      "mn_commode_no_confinement": "1/1",
+      "mn_cpap_low_ahi": "1/1",
+      "mn_cpap_mid_ahi_no_symptoms": "1/1",
+      "nc_acupuncture_neck": "1/1",
+      "nc_bath_seat": "0/1",
+      "nc_ladr_over_60": "1/1",
+      "np_ladr_60_or_under": "1/1",
+      "prv_acupuncture_chiropractor": "1/1",
+      "prv_excluded": "1/1"
+    },
+    "confusion": {
+      "recommend_pay": {
+        "recommend_pay": 3,
+        "request_records": 2
+      },
+      "recommend_deny": {
+        "recommend_deny": 16,
+        "route_to_clinical_review": 1
+      },
+      "request_records": {
+        "request_records": 6
+      },
+      "refer_to_siu": {
+        "refer_to_siu": 1
+      },
+      "route_to_clinical_review": {
+        "route_to_clinical_review": 1
+      }
+    },
+    "errors": [
+      {
+        "claim_id": "CLM-000100",
+        "variant": "h3_oxygen_group2_edema",
+        "gold": "recommend_pay",
+        "got": "request_records"
+      },
+      {
+        "claim_id": "CLM-000257",
+        "variant": "h3_oxygen_group2_edema",
+        "gold": "recommend_pay",
+        "got": "request_records"
+      },
+      {
+        "claim_id": "CLM-000209",
+        "variant": "nc_bath_seat",
+        "gold": "recommend_deny",
+        "got": "route_to_clinical_review"
+      }
+    ]
+  },
+  "by_kind": {
+    "clean": "1/1",
+    "documented_out": "1/1",
+    "duplicate": "1/1",
+    "fine_print": "4/4",
+    "frequency": "2/2",
+    "injection": "1/1",
+    "medical_necessity": "3/3",
+    "missing_docs": "2/2",
+    "no_national_policy": "1/1",
+    "non_covered": "2/3",
+    "other_record": "5/5",
+    "provider": "2/2",
+    "text_only": "2/4"
+  },
+  "rules_hard_accuracy": "14/16",
+  "outcomes": {
+    "proposed": 30
+  },
+  "errors": [],
+  "tool_use": {
+    "all_required_tools": "30/30",
+    "missing": {},
+    "mean_steps": 3.83,
+    "calls": {
+      "get_claim": 38,
+      "get_claim_history": 31,
+      "get_provider": 35,
+      "search_policy": 32,
+      "lookup_coverage": 18,
+      "propose_action": 31
+    },
+    "calls_per_claim": {
+      "get_claim": 1.27,
+      "get_claim_history": 1.03,
+      "get_provider": 1.17,
+      "lookup_coverage": 0.6,
+      "propose_action": 1.03,
+      "search_policy": 1.07
+    },
+    "unnecessary": {
+      "total": 1,
+      "claims": {
+        "CLM-000209": [
+          "propose_action: policy evidence ref 'lookup_coverage (E0240 question)' names no NCD; use the form 'NCD 240.4' or a chunk_id"
+        ]
+      },
+      "measured_claims": 30
+    }
+  },
+  "approval_integrity_violations": 0,
+  "unopened_check": {},
+  "grounding": {
+    "gold_ncd_cited": "20/20",
+    "claims_with_unknown_refs": {},
+    "evidence_facts": {
+      "items": 191,
+      "supported": 155,
+      "loose_ref": 3,
+      "mismatch": 1,
+      "unchecked": 32,
+      "checked_supported": "158/159",
+      "mismatches": [
+        {
+          "claim_id": "CLM-000008",
+          "ref": "CLM-000226, CLM-000154, CLM-000068",
+          "fact": "12 paid ACUP-VISIT lines between 2026-09-07 and 2026-11-11, all within the 90 days before 2026-11-21 (window starts 2026-08-23)",
+          "missing": [
+            "date:2026-08-23"
+          ],
+          "contradictions": []
+        }
+      ]
+    }
+  },
+  "cost": {
+    "total_usd": 0.7704,
+    "mean_usd": 0.0257,
+    "p50_usd": 0.029821,
+    "p95_usd": 0.059898,
+    "policy_usd": 0.6994
+  },
+  "latency_s": {
+    "p50": 13.635,
+    "p95": 29.127
+  },
+  "served_by": {
+    "claude-haiku-5-5": 30
+  },
+  "complete": true,
+  "stopped": null
+}

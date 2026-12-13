@@ -849,3 +849,37 @@ scaffold; the decisions are mine.
   starts the container and checks the free endpoints, the 402, and that Project 1's index loads and
   answers a search. It runs when the Dockerfile, dependencies, source or prompts change.
 - **CI** now installs the `api` extra too, so the API tests run there.
+
+## 2026-12-13: model comparison: Opus 5.5, Sonnet 5.5 and Haiku 5.5 on the same three held-out sets
+
+- **Setup:** prompt triage-v2 on heldout2, heldout3 and heldout4, 90 claims in all. Every model ran
+  at effort medium, with the same limits and tools, scored on the reviewed labels (corrected labels
+  included). Each model ran once per set: the held-out guard now counts runs per prompt *and* model.
+  Opus 5.5's numbers are its earlier v2 runs.
+
+  | model | heldout2 | heldout3 | heldout4 | total | wrong pays | wrong denies | cost (agent + lookups) | p50 latency |
+  |---|---|---|---|---|---|---|---|---|
+  | Opus 5.5 | 29/30 | 29/30 | 30/30 | **88/90 (98%)** | 0 | 0 | $5.91 ($5.86 + $0.05) | 11.4 s |
+  | Sonnet 5.5 | 30/30 | 27/30 | 29/30 | **86/90 (96%)** | 1 | 2 | $2.74 ($2.46 + $0.28) | 6.3 s |
+  | Haiku 5.5 | 29/30 | 27/30 | 29/30 | **85/90 (94%)** | 0 | 0 | $1.61 ($0.21 + $1.40) | 11.7 s |
+
+- **How they miss differs more than how often:**
+  - **Sonnet 5.5** is the only one with costly errors.
+    - Wrong denies: both heldout3 mid-tier short-recording CPAP claims (gold records).
+    - Wrong pay: the heldout4 mask with no device on file, the case Opus also paid before I settled the label.
+    - Its third miss asked for records on a chiropractor's acupuncture claim that should be denied.
+  - **Haiku 5.5** missed by being cautious: request records or a routing in place of pay or deny. That covers both Group II oxygen claims, the oxygen test on a prior claim, a bathtub seat it routed to clinical review, and an LADR claim it asked records for. An examiner would catch these. None of them pays or denies wrongly.
+- **Cost surprise:** the six runs cost **$4.35**, against my $2.88 estimate. Haiku's own tokens cost
+  $0.21. But it called the paid coverage lookup 0.2-0.6 times per claim, against Opus's 0.01. That
+  lookup runs on Project 1's model, Opus, so lookups were $1.40 of Haiku's $1.61. The estimate priced
+  Opus's tokens, which had almost no lookups. Both runs stayed under their budgets.
+- **Grounding:**
+  - Unnecessary calls: none for Sonnet. Haiku made one, an evidence ref naming no NCD, which `propose_action` refused and Haiku fixed.
+  - Mismatches: the checker flagged 1 Sonnet fact and 7 Haiku facts. I read Haiku's: the prior-authorization IDs it cited exist with the right members and statuses. The others are a computed look-back date and "no such diagnosis" statements. They are checker limits (prior-auth IDs aren't in its index), not wrong facts.
+  - Sonnet's flagged fact is "excluded" said of an NPI that isn't. I haven't checked it by hand.
+- **What I take from it:** Opus 5.5 stays the default. It's the only model with no wrong pays or
+  denies and the best accuracy, at about $0.066 a claim. Haiku is the cheapest safe option if its
+  caution is acceptable. Its errors are extra records requests, not wrong decisions. Pointing its
+  coverage lookups at a cheaper model would cut its cost by most of the remaining $1.40. Sonnet is the
+  fastest, but its wrong denies matter more here than its speed. The comparison is 90 claims, one run
+  each, so one or two claims are within noise.

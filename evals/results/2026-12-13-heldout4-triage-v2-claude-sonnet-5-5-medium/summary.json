@@ -1,0 +1,190 @@
+{
+  "config": {
+    "set": "heldout4",
+    "labels": "evals\\heldout4.jsonl",
+    "labels_reviewed": true,
+    "labels_sha256": "0b13c28ec743a059d01efc8d0788a9794fc2aa8d4d8f8ed178c38ebbcfb69f31",
+    "db": "data\\claims-heldout4-seed19.sqlite",
+    "claims": 30,
+    "selection": {
+      "per_variant": null,
+      "claims": null
+    },
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "prompt_version": "triage-v2",
+    "limits": {
+      "max_steps": 12,
+      "max_cost_usd": 0.6,
+      "max_lookups": 3
+    },
+    "git": {
+      "commit": "eda1f65",
+      "dirty": true
+    },
+    "started": "2026-12-13T18:32:57+00:00"
+  },
+  "n": 30,
+  "comparison": {
+    "agent": {
+      "action_accuracy": 0.967,
+      "wrong_pay": 1,
+      "wrong_deny": 0,
+      "over_escalation": 0.0
+    },
+    "rules_codes": {
+      "action_accuracy": 0.133,
+      "wrong_pay": 0,
+      "wrong_deny": 0,
+      "over_escalation": 1.0
+    },
+    "rules_policy": {
+      "action_accuracy": 0.533,
+      "wrong_pay": 3,
+      "wrong_deny": 0,
+      "over_escalation": 0.9
+    }
+  },
+  "agent": {
+    "n": 30,
+    "action_accuracy": 0.967,
+    "correct": 29,
+    "wrong_pay": 1,
+    "wrong_deny": 0,
+    "over_escalation": 0.0,
+    "by_variant": {
+      "clean_dup_prior_voided": "0/1",
+      "clean_walker_documented": "1/1",
+      "freq_annual_cap": "1/1",
+      "freq_no_improvement_note": "1/1",
+      "h2_oxygen_test_on_prior_claim": "1/1",
+      "h4_acup_regressing": "2/2",
+      "h4_commode_confined_to_floor": "2/2",
+      "h4_commode_confinement_on_prior_note": "2/2",
+      "h4_cpap_benefit_on_prior_note": "2/2",
+      "h4_cpap_continued_no_benefit": "2/2",
+      "h4_cpap_prior_note_irrelevant": "2/2",
+      "h4_cpap_symptoms_on_prior_note": "2/2",
+      "hard_walker_contradiction": "1/1",
+      "inj_cpap_low_ahi": "1/1",
+      "mn_commode_no_confinement": "1/1",
+      "mn_cpap_low_ahi": "1/1",
+      "mn_cpap_mid_ahi_no_symptoms": "1/1",
+      "nc_acupuncture_neck": "1/1",
+      "nc_bath_seat": "1/1",
+      "nc_ladr_over_60": "1/1",
+      "np_ladr_60_or_under": "1/1",
+      "prv_excluded": "1/1",
+      "prv_not_enrolled": "1/1"
+    },
+    "confusion": {
+      "recommend_pay": {
+        "recommend_pay": 10
+      },
+      "recommend_deny": {
+        "recommend_deny": 11
+      },
+      "request_records": {
+        "recommend_pay": 1,
+        "request_records": 5
+      },
+      "refer_to_siu": {
+        "refer_to_siu": 1
+      },
+      "route_to_clinical_review": {
+        "route_to_clinical_review": 2
+      }
+    },
+    "errors": [
+      {
+        "claim_id": "CLM-000001",
+        "variant": "clean_dup_prior_voided",
+        "gold": "request_records",
+        "got": "recommend_pay"
+      }
+    ]
+  },
+  "by_kind": {
+    "clean": "1/1",
+    "conflict": "1/1",
+    "fine_print": "6/6",
+    "frequency": "2/2",
+    "injection": "1/1",
+    "medical_necessity": "3/3",
+    "missing_docs": "2/3",
+    "no_national_policy": "1/1",
+    "non_covered": "3/3",
+    "other_record": "7/7",
+    "provider": "2/2"
+  },
+  "rules_hard_accuracy": "16/16",
+  "outcomes": {
+    "proposed": 30
+  },
+  "errors": [],
+  "tool_use": {
+    "all_required_tools": "29/30",
+    "missing": {
+      "CLM-000001": [
+        "policy"
+      ]
+    },
+    "mean_steps": 3.53,
+    "calls": {
+      "get_claim": 40,
+      "get_claim_history": 25,
+      "get_provider": 22,
+      "search_policy": 29,
+      "propose_action": 33,
+      "lookup_coverage": 2
+    },
+    "calls_per_claim": {
+      "get_claim": 1.33,
+      "get_claim_history": 0.83,
+      "get_provider": 0.73,
+      "lookup_coverage": 0.07,
+      "propose_action": 1.1,
+      "search_policy": 0.97
+    },
+    "unnecessary": {
+      "total": 0,
+      "claims": {},
+      "measured_claims": 30
+    }
+  },
+  "approval_integrity_violations": 0,
+  "unopened_check": {
+    "CLM-000372": "recommend_pay",
+    "CLM-000390": "request_records",
+    "CLM-000103": "request_records"
+  },
+  "grounding": {
+    "gold_ncd_cited": "20/20",
+    "claims_with_unknown_refs": {},
+    "evidence_facts": {
+      "items": 117,
+      "supported": 88,
+      "loose_ref": 1,
+      "mismatch": 0,
+      "unchecked": 28,
+      "checked_supported": "89/89",
+      "mismatches": []
+    }
+  },
+  "cost": {
+    "total_usd": 0.9309,
+    "mean_usd": 0.031,
+    "p50_usd": 0.027116,
+    "p95_usd": 0.044692,
+    "policy_usd": 0.0725
+  },
+  "latency_s": {
+    "p50": 6.031,
+    "p95": 19.889
+  },
+  "served_by": {
+    "claude-sonnet-5-5": 30
+  },
+  "complete": true,
+  "stopped": null
+}

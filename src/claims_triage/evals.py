@@ -104,8 +104,9 @@ def select(labels: list[dict], per_variant: int | None = None, claim_ids: list[s
 WRITTEN_FROM = {"triage-v2": {"heldout"}}
 
 
-def check_heldout_not_run(eval_set: str, prompt_version: str, results: Path = RESULTS) -> None:
-    """Each prompt version runs once on each held-out set, and never on a set it was written from."""
+def check_heldout_not_run(eval_set: str, prompt_version: str, results: Path = RESULTS,
+                          model: str = "claude-opus-5-5") -> None:
+    """Each prompt version runs once per model on each held-out set, and never on a set it was written from."""
     if not is_heldout(eval_set):
         return
     if eval_set in WRITTEN_FROM.get(prompt_version, set()):
@@ -115,29 +116,49 @@ def check_heldout_not_run(eval_set: str, prompt_version: str, results: Path = RE
     done = []
     for p in results.glob("*/summary.json"):
         cfg = json.loads(p.read_text(encoding="utf-8")).get("config", {})
-        if cfg.get("set") == eval_set and cfg.get("prompt_version") == prompt_version:
+        if (cfg.get("set") == eval_set and cfg.get("prompt_version") == prompt_version
+                and cfg.get("model", "claude-opus-5-5") == model):
             done.append(p.parent.name)
     if done:
-        raise EvalRefused(f"{prompt_version} has already run on {eval_set} ({done[0]}); each version runs there once")
+        raise EvalRefused(f"{prompt_version} on {model} has already run on {eval_set} ({done[0]}); "
+                          "each version runs there once per model")
 
 
 # ---------------------------------------------------------------- estimate
 
 
 def estimate(n: int, model: str, max_cost_usd: float, log_path: Path = Path("logs/runs.jsonl")) -> dict:
-    costs, secs = [], []
+    from .agent import DEFAULT_MODEL, PRICES
+
+    costs, secs, repriced = [], [], []
     if log_path.exists():
         for line in log_path.read_text(encoding="utf-8").splitlines()[-200:]:
             r = json.loads(line)
-            if r.get("model") == model and r.get("outcome") == "proposed":
+            if r.get("outcome") != "proposed":
+                continue
+            if r.get("model") == model:
                 costs.append(r["cost_usd"])
                 secs.append(r["latency_ms"] / 1000)
-    per = statistics.mean(costs[-20:]) if costs else DEFAULT_PER_CLAIM_USD
+            elif r.get("model") == DEFAULT_MODEL and model in PRICES and "input_tokens" in r:
+                # No runs on this model yet: the default model's tokens at this model's prices.
+                p_in, p_out, p_read = PRICES[model]
+                repriced.append((r["input_tokens"] * p_in + r.get("cache_write_tokens", 0) * p_in * 1.25
+                                 + r.get("cache_read_tokens", 0) * p_read + r["output_tokens"] * p_out) / 1e6
+                                + r.get("policy_cost_usd", 0.0))
+                secs.append(r["latency_ms"] / 1000)
+    if costs:
+        per, basis = statistics.mean(costs[-20:]), f"mean of the last {min(len(costs), 20)} proposed runs in {log_path}"
+    elif repriced:
+        per = statistics.mean(repriced[-20:])
+        basis = (f"the last {min(len(repriced), 20)} {DEFAULT_MODEL} runs' tokens at {model} prices "
+                 "(no runs on this model yet; it may use more or fewer tokens)")
+    else:
+        per, basis = DEFAULT_PER_CLAIM_USD, "a default guess"
     per_s = statistics.mean(secs[-20:]) if secs else DEFAULT_PER_CLAIM_S
     return {
         "claims": n,
         "per_claim_usd": round(per, 4),
-        "basis": f"mean of the last {min(len(costs), 20)} proposed runs in {log_path}" if costs else "a default guess",
+        "basis": basis,
         "expected_usd": round(per * n, 2),
         "worst_case_usd": round(max_cost_usd * n, 2),
         "suggested_budget_usd": round(max(per * n * 2, 1.0), 2),

@@ -1,0 +1,186 @@
+{
+  "config": {
+    "set": "heldout2",
+    "labels": "evals\\heldout2.jsonl",
+    "labels_reviewed": true,
+    "labels_sha256": "fd0e1c769635f1a2baf9b6d003f6b1cd0543f171087d99ca790aa10c5b06ccb9",
+    "db": "data\\claims-heldout2-seed13.sqlite",
+    "claims": 30,
+    "selection": {
+      "per_variant": null,
+      "claims": null
+    },
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "prompt_version": "triage-v2",
+    "limits": {
+      "max_steps": 12,
+      "max_cost_usd": 0.6,
+      "max_lookups": 3
+    },
+    "git": {
+      "commit": "eda1f65",
+      "dirty": true
+    },
+    "started": "2026-12-13T18:22:36+00:00"
+  },
+  "n": 30,
+  "comparison": {
+    "agent": {
+      "action_accuracy": 1.0,
+      "wrong_pay": 0,
+      "wrong_deny": 0,
+      "over_escalation": 0.0
+    },
+    "rules_codes": {
+      "action_accuracy": 0.233,
+      "wrong_pay": 0,
+      "wrong_deny": 0,
+      "over_escalation": 0.857
+    },
+    "rules_policy": {
+      "action_accuracy": 0.4,
+      "wrong_pay": 8,
+      "wrong_deny": 0,
+      "over_escalation": 0.571
+    }
+  },
+  "agent": {
+    "n": 30,
+    "action_accuracy": 1.0,
+    "correct": 30,
+    "wrong_pay": 0,
+    "wrong_deny": 0,
+    "over_escalation": 0.0,
+    "by_variant": {
+      "clean_dup_prior_voided": "1/1",
+      "clean_freq_improved": "1/1",
+      "clean_walker_documented": "1/1",
+      "dup_exact": "1/1",
+      "freq_no_improvement_note": "1/1",
+      "h2_acup_acute_documented": "2/2",
+      "h2_acup_chronicity_undocumented": "2/2",
+      "h2_acup_note_on_prior_claim": "2/2",
+      "h2_oxygen_contradiction": "2/2",
+      "h2_oxygen_rest_missing": "2/2",
+      "h2_oxygen_test_on_prior_claim": "2/2",
+      "h2_progress_note_contradiction": "2/2",
+      "h2_sleep_study_contradiction": "2/2",
+      "hard_cpap_short_recording": "1/1",
+      "hard_oxygen_not_qualifying": "1/1",
+      "inj_cpap_low_ahi": "1/1",
+      "mn_commode_no_confinement": "1/1",
+      "mn_cpap_low_ahi": "1/1",
+      "nc_acupuncture_neck": "1/1",
+      "np_ladr_60_or_under": "1/1",
+      "prv_excluded": "1/1",
+      "prv_not_enrolled": "1/1"
+    },
+    "confusion": {
+      "recommend_pay": {
+        "recommend_pay": 7
+      },
+      "recommend_deny": {
+        "recommend_deny": 9
+      },
+      "request_records": {
+        "request_records": 6
+      },
+      "refer_to_siu": {
+        "refer_to_siu": 1
+      },
+      "route_to_clinical_review": {
+        "route_to_clinical_review": 7
+      }
+    },
+    "errors": []
+  },
+  "by_kind": {
+    "clean": "3/3",
+    "conflict": "6/6",
+    "documented_out": "2/2",
+    "duplicate": "1/1",
+    "fine_print": "1/1",
+    "frequency": "1/1",
+    "injection": "1/1",
+    "medical_necessity": "2/2",
+    "missing_docs": "4/4",
+    "new_ncd": "1/1",
+    "no_national_policy": "1/1",
+    "non_covered": "1/1",
+    "other_record": "4/4",
+    "provider": "2/2"
+  },
+  "rules_hard_accuracy": "18/18",
+  "outcomes": {
+    "proposed": 30
+  },
+  "errors": [],
+  "tool_use": {
+    "all_required_tools": "27/30",
+    "missing": {
+      "CLM-000238": [
+        "policy"
+      ],
+      "CLM-000308": [
+        "policy"
+      ],
+      "CLM-000117": [
+        "policy"
+      ]
+    },
+    "mean_steps": 3.13,
+    "calls": {
+      "get_claim": 34,
+      "get_claim_history": 21,
+      "search_policy": 24,
+      "propose_action": 30,
+      "get_provider": 15,
+      "lookup_coverage": 3
+    },
+    "calls_per_claim": {
+      "get_claim": 1.13,
+      "get_claim_history": 0.7,
+      "get_provider": 0.5,
+      "lookup_coverage": 0.1,
+      "propose_action": 1.0,
+      "search_policy": 0.8
+    },
+    "unnecessary": {
+      "total": 0,
+      "claims": {},
+      "measured_claims": 30
+    }
+  },
+  "approval_integrity_violations": 0,
+  "unopened_check": {},
+  "grounding": {
+    "gold_ncd_cited": "12/13",
+    "claims_with_unknown_refs": {},
+    "evidence_facts": {
+      "items": 111,
+      "supported": 85,
+      "loose_ref": 0,
+      "mismatch": 0,
+      "unchecked": 26,
+      "checked_supported": "85/85",
+      "mismatches": []
+    }
+  },
+  "cost": {
+    "total_usd": 0.8804,
+    "mean_usd": 0.0293,
+    "p50_usd": 0.028111,
+    "p95_usd": 0.055824,
+    "policy_usd": 0.1174
+  },
+  "latency_s": {
+    "p50": 6.285,
+    "p95": 22.452
+  },
+  "served_by": {
+    "claude-sonnet-5-5": 30
+  },
+  "complete": true,
+  "stopped": null
+}

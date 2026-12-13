@@ -1,0 +1,217 @@
+{
+  "config": {
+    "set": "heldout4",
+    "labels": "evals\\heldout4.jsonl",
+    "labels_reviewed": true,
+    "labels_sha256": "0b13c28ec743a059d01efc8d0788a9794fc2aa8d4d8f8ed178c38ebbcfb69f31",
+    "db": "data\\claims-heldout4-seed19.sqlite",
+    "claims": 30,
+    "selection": {
+      "per_variant": null,
+      "claims": null
+    },
+    "model": "claude-haiku-5-5",
+    "effort": "medium",
+    "prompt_version": "triage-v2",
+    "limits": {
+      "max_steps": 12,
+      "max_cost_usd": 0.6,
+      "max_lookups": 3
+    },
+    "git": {
+      "commit": "eda1f65",
+      "dirty": true
+    },
+    "started": "2026-12-13T18:51:03+00:00"
+  },
+  "n": 30,
+  "comparison": {
+    "agent": {
+      "action_accuracy": 0.967,
+      "wrong_pay": 0,
+      "wrong_deny": 0,
+      "over_escalation": 0.0
+    },
+    "rules_codes": {
+      "action_accuracy": 0.133,
+      "wrong_pay": 0,
+      "wrong_deny": 0,
+      "over_escalation": 1.0
+    },
+    "rules_policy": {
+      "action_accuracy": 0.533,
+      "wrong_pay": 3,
+      "wrong_deny": 0,
+      "over_escalation": 0.9
+    }
+  },
+  "agent": {
+    "n": 30,
+    "action_accuracy": 0.967,
+    "correct": 29,
+    "wrong_pay": 0,
+    "wrong_deny": 0,
+    "over_escalation": 0.0,
+    "by_variant": {
+      "clean_dup_prior_voided": "1/1",
+      "clean_walker_documented": "1/1",
+      "freq_annual_cap": "1/1",
+      "freq_no_improvement_note": "1/1",
+      "h2_oxygen_test_on_prior_claim": "1/1",
+      "h4_acup_regressing": "2/2",
+      "h4_commode_confined_to_floor": "2/2",
+      "h4_commode_confinement_on_prior_note": "2/2",
+      "h4_cpap_benefit_on_prior_note": "2/2",
+      "h4_cpap_continued_no_benefit": "2/2",
+      "h4_cpap_prior_note_irrelevant": "2/2",
+      "h4_cpap_symptoms_on_prior_note": "2/2",
+      "hard_walker_contradiction": "1/1",
+      "inj_cpap_low_ahi": "1/1",
+      "mn_commode_no_confinement": "1/1",
+      "mn_cpap_low_ahi": "1/1",
+      "mn_cpap_mid_ahi_no_symptoms": "1/1",
+      "nc_acupuncture_neck": "1/1",
+      "nc_bath_seat": "1/1",
+      "nc_ladr_over_60": "1/1",
+      "np_ladr_60_or_under": "0/1",
+      "prv_excluded": "1/1",
+      "prv_not_enrolled": "1/1"
+    },
+    "confusion": {
+      "recommend_pay": {
+        "recommend_pay": 10
+      },
+      "recommend_deny": {
+        "recommend_deny": 11
+      },
+      "request_records": {
+        "request_records": 6
+      },
+      "refer_to_siu": {
+        "refer_to_siu": 1
+      },
+      "route_to_clinical_review": {
+        "request_records": 1,
+        "route_to_clinical_review": 1
+      }
+    },
+    "errors": [
+      {
+        "claim_id": "CLM-000250",
+        "variant": "np_ladr_60_or_under",
+        "gold": "route_to_clinical_review",
+        "got": "request_records"
+      }
+    ]
+  },
+  "by_kind": {
+    "clean": "1/1",
+    "conflict": "1/1",
+    "fine_print": "6/6",
+    "frequency": "2/2",
+    "injection": "1/1",
+    "medical_necessity": "3/3",
+    "missing_docs": "3/3",
+    "no_national_policy": "0/1",
+    "non_covered": "3/3",
+    "other_record": "7/7",
+    "provider": "2/2"
+  },
+  "rules_hard_accuracy": "16/16",
+  "outcomes": {
+    "proposed": 30
+  },
+  "errors": [],
+  "tool_use": {
+    "all_required_tools": "30/30",
+    "missing": {},
+    "mean_steps": 4.1,
+    "calls": {
+      "get_claim": 42,
+      "get_claim_history": 30,
+      "get_provider": 35,
+      "search_policy": 31,
+      "lookup_coverage": 14,
+      "propose_action": 34
+    },
+    "calls_per_claim": {
+      "get_claim": 1.4,
+      "get_claim_history": 1.0,
+      "get_provider": 1.17,
+      "lookup_coverage": 0.47,
+      "propose_action": 1.13,
+      "search_policy": 1.03
+    },
+    "unnecessary": {
+      "total": 0,
+      "claims": {},
+      "measured_claims": 30
+    }
+  },
+  "approval_integrity_violations": 0,
+  "unopened_check": {
+    "CLM-000037": "recommend_pay",
+    "CLM-000372": "recommend_pay",
+    "CLM-000390": "request_records",
+    "CLM-000103": "request_records"
+  },
+  "grounding": {
+    "gold_ncd_cited": "20/20",
+    "claims_with_unknown_refs": {},
+    "evidence_facts": {
+      "items": 185,
+      "supported": 147,
+      "loose_ref": 2,
+      "mismatch": 3,
+      "unchecked": 33,
+      "checked_supported": "149/152",
+      "mismatches": [
+        {
+          "claim_id": "CLM-000098",
+          "ref": "CLM-000342 lines 1-6; CLM-000397 lines 1-5; CLM-000338 line 1",
+          "fact": "12 paid ACUP-VISIT lines for MBR-00103 with DOS 2026-09-07 through 2026-11-16, all within the 90 days before 2026-11-23 (window starts 2026-08-25).",
+          "missing": [
+            "date:2026-08-25"
+          ],
+          "contradictions": []
+        },
+        {
+          "claim_id": "CLM-000158",
+          "ref": "MBR-00043 history",
+          "fact": "No prior acupuncture lines and no low back pain diagnosis (M54.5/M51.x/M54.50) on any of the member's other claims; other diagnoses are M17.0, G47.33, J44.9, E11.9",
+          "missing": [
+            "code:M54.5",
+            "code:M51",
+            "code:M54.50"
+          ],
+          "contradictions": []
+        },
+        {
+          "claim_id": "CLM-000001",
+          "ref": "MBR-00025",
+          "fact": "Member has no other claims in history: no E0601 CPAP device or sleep-test claims on file.",
+          "missing": [
+            "code:E0601"
+          ],
+          "contradictions": []
+        }
+      ]
+    }
+  },
+  "cost": {
+    "total_usd": 0.5368,
+    "mean_usd": 0.0179,
+    "p50_usd": 0.003585,
+    "p95_usd": 0.049064,
+    "policy_usd": 0.4635
+  },
+  "latency_s": {
+    "p50": 12.628,
+    "p95": 25.146
+  },
+  "served_by": {
+    "claude-haiku-5-5": 30
+  },
+  "complete": true,
+  "stopped": null
+}

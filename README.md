@@ -10,7 +10,7 @@ SIU referrals only take effect after a person approves them; the agent has no to
 
 All claims, members and providers are **synthetic**, generated from a fixed seed. No PHI.
 
-> Status: **data generator, read tools, agent loop, approvals, rules baseline, held-out set and eval runner built; labels reviewed; held-out: v1 80% vs rules 47%; second held-out set: v2 97%, v1 67%, rules 40%; third: v2 97%, v1 73%, rules 57%; fourth: v2 100%, v1 67%, rules 53% (labels corrected after the runs) (see DECISIONS.md).** The plan is
+> Status: **data generator, read tools, agent loop, approvals, rules baseline, held-out set and eval runner built; labels reviewed; held-out: v1 80% vs rules 47%; second held-out set: v2 97%, v1 67%, rules 40%; third: v2 97%, v1 73%, rules 57%; fourth: v2 100%, v1 67%, rules 53% (labels corrected after the runs); v2 across those three sets: Opus 5.5 98%, Sonnet 5.5 96%, Haiku 5.5 94% (see DECISIONS.md).** The plan is
 > approved ([PROJECT_PLAN.md](PROJECT_PLAN.md)); the design decisions are in [DECISIONS.md](DECISIONS.md).
 
 ## Quickstart
@@ -46,6 +46,7 @@ uv run triage eval --per-variant 1           # 20 training claims: estimate only
 uv run triage eval --per-variant 1 --paid    # run it; results in evals/results/<date>-training-.../
 uv run triage eval --resume evals/results/<folder> --paid   # continue an interrupted run
 uv run triage eval --prompt triage-v1 ...    # default is triage-v2; or TRIAGE_PROMPT; triage run takes --prompt too
+uv run triage eval --set heldout4 --model claude-sonnet-5-5   # or claude-haiku-5-5; default Opus 5.5 or TRIAGE_MODEL
 uv run triage check-evidence evals/results/*/   # check each evidence fact against the records (free)
 uv run triage tool-use evals/results/*/         # calls per claim by tool, and unnecessary calls (free)
 

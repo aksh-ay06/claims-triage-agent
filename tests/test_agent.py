@@ -8,7 +8,7 @@ import anthropic
 import httpx2
 import pytest
 
-from claims_triage.agent import NUDGE, PROMPT_VERSION, FatalToolError, TriageRun
+from claims_triage.agent import NUDGE, PRICES, PROMPT_VERSION, FatalToolError, TriageRun
 from claims_triage.approvals import ProposalQueue
 from claims_triage.data.generate import generate
 from claims_triage.tools.base import open_store
@@ -351,3 +351,18 @@ def test_the_check_does_not_fire(surgery_world, tmp_path, action, history, open_
     run, queue, _ = make_run(surgery_world, api, "h3_acup_after_lumbar_surgery", tmp_path)
     r = run.run()
     assert r.unopened_check is None and [p["action"] for p in queue.all()] == [action]
+
+
+@pytest.mark.parametrize("model,fallback", [("claude-sonnet-5-5", True), ("claude-haiku-5-5", False)])
+def test_other_models_get_their_prices_and_haiku_no_server_fallback(world, tmp_path, model, fallback):
+    claim_id = world[1]["dup_exact"]["claim_id"]
+    evidence = [{"source": "claim_history", "ref": "prior paid claim", "fact": "same service, date and provider, paid"}]
+    api = ScriptedAPI(turn(tool("propose_action", {"claim_id": claim_id, "action": "recommend_deny",
+                                                   "rationale": "Exact duplicate of a paid claim.",
+                                                   "evidence": evidence, "confidence": 0.9})))
+    run, _, _ = make_run(world, api, "dup_exact", tmp_path, model=model)
+    r = run.run()
+    first = api.requests[0]
+    assert first["model"] == model and ("fallbacks" in first) is fallback
+    p_in, p_out, _ = PRICES[model]
+    assert r.outcome == "proposed" and r.agent_cost_usd == pytest.approx((1000 * p_in + 100 * p_out) / 1e6)

@@ -71,6 +71,8 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--resume", type=Path, help="continue an interrupted run in this results folder")
     ev.add_argument("--paid", action="store_true", help="confirm the paid run; without it, only the estimate prints")
     ev.add_argument("--prompt", choices=["triage-v1", "triage-v2"], help="default: $TRIAGE_PROMPT or triage-v2")
+    ev.add_argument("--model", choices=["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
+                    help="default: $TRIAGE_MODEL or claude-opus-5-5")
 
     ce = sub.add_parser("check-evidence", help="check each evidence fact of an eval run against the records (free)")
     ce.add_argument("results", type=Path, nargs="+", help="eval results folders")
@@ -150,13 +152,13 @@ def run_eval_cmd(args) -> int:
                         make_config, resolve_labels, run_eval, select)
     from .tools.base import open_store
 
-    model = os.environ.get("TRIAGE_MODEL", DEFAULT_MODEL)
+    model = args.model or os.environ.get("TRIAGE_MODEL", DEFAULT_MODEL)
     effort = os.environ.get("TRIAGE_EFFORT", DEFAULT_EFFORT)
     prompt = args.prompt or os.environ.get("TRIAGE_PROMPT", PROMPT_VERSION)
     try:
         labels_path, labels, reviewed = resolve_labels(args.eval_set, args.labels)
         if not args.resume:
-            check_heldout_not_run(args.eval_set, prompt)
+            check_heldout_not_run(args.eval_set, prompt, model=model)
         if args.eval_set.startswith("heldout") and (args.per_variant or args.claims):
             raise EvalRefused("the held-out set runs whole, once; no subsets")
         chosen = select(labels, args.per_variant, args.claims)
