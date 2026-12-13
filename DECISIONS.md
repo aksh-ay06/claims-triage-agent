@@ -492,3 +492,34 @@ scaffold; the decisions are mine.
   and judgments. And a true fact can still be the wrong one to rest a decision on. So "0 mismatches"
   means the agent didn't misstate the records it quoted, not that its reasoning is right; the
   accuracy numbers cover that.
+
+## 2026-12-13: short sleep recordings: split by event count
+
+- **The tension:** two of my label decisions disagreed. "Short study, deny" and "missing documentation,
+  request records" pointed different ways on CLM-000330, triage-v2's one heldout2 miss. The cause is
+  in the generator: every `hard_cpap_short_recording` claim has 20 or more events (21, 24 and 27 in
+  the three claims scored). NCD 240.4 says that under 2 hours of sleep, the events must reach what a
+  2-hour period needs: 30 for AHI ≥15, 10 for AHI 5-14. So each of those studies fails the ≥15 tier
+  but is a valid 5-14 study with no symptoms on file. That's the same case as
+  `mn_cpap_mid_ahi_no_symptoms`, which I label request records.
+- **My decision: split by events.**
+  - **10-29 events:** a valid 5-14 study with symptoms missing, so **request records**.
+  - **Under 10 events:** no tier is met by the study on file, even with symptoms documented, so
+    **deny**. What's on file rules coverage out.
+
+  This keeps one rule ("deny only when what's on file rules coverage out") with no exception for
+  short studies. v2's records answer on CLM-000330 is right under it; v1's deny is not.
+- **What changed:**
+  - **Generator:** two new scenarios, `hard_cpap_short_mid_tier` (records) and
+    `hard_cpap_short_too_few` (deny, symptoms documented so they can't rescue it). They're in
+    `NEXT_VARIANTS`, in no mix yet: for the next held-out set.
+  - **Rules baseline:** the policy tier now applies the event floor. Under 10 events is deny; under 30
+    caps the tier at 5-14.
+- **What didn't change:**
+  - **Frozen sets keep their labels.** heldout and heldout2 keep `hard_cpap_short_recording` as gold
+    deny and stay scored as they were (v2 heldout2 stays 97%). The old scenario is kept as it was, so
+    all three sets regenerate byte for byte (checked).
+  - **Agent prompts:** v1 and v2 have no rule about short recordings; v2 reached records on its own.
+- **Baseline effect on the frozen sets:** the short-recording claims move from a wrong pay to request
+  records, which is still a miss against their frozen deny label. Accuracy is unchanged (training
+  100%, heldout 47%, heldout2 40%). Wrong pays fall from 4 to 2 on heldout and from 9 to 8 on heldout2.

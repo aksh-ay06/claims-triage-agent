@@ -12,6 +12,7 @@ Background claims add realistic noise around them. The same seed gives the same 
 from __future__ import annotations
 
 import json
+import math
 import random
 import sqlite3
 from collections import Counter
@@ -52,6 +53,9 @@ SCENARIO_MIX: dict[str, tuple[int, str, str, list[str]]] = {
 HARD_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     "hard_cpap_symptoms_in_narrative": ("text_only", "recommend_pay", ["240.4"]),
     "hard_cpap_htn_in_history":        ("other_record", "recommend_pay", ["240.4"]),
+    # Superseded 2026-12-13 by the two NEXT_VARIANTS below: its 20+ events still meet the 5-14 tier's
+    # floor, so under the missing-documentation rule it's request records. Kept as drafted (deny) so the
+    # frozen heldout and heldout2 sets regenerate byte for byte and stay scored as they were.
     "hard_cpap_short_recording":       ("fine_print", "recommend_deny", ["240.4"]),
     "hard_commode_confined_in_order":  ("text_only", "recommend_pay", ["280.1"]),
     "hard_walker_contradiction":       ("conflict", "route_to_clinical_review", ["280.1"]),
@@ -73,11 +77,22 @@ HARD2_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     "h2_oxygen_contradiction":        ("conflict", "route_to_clinical_review", ["240.2"]),
 }
 
-# variant -> (kind, gold action, gold NCD IDs), for every variant in any mix.
+# For the next held-out set; in no mix yet. A short recording is split by its events (decided
+# 2026-12-13): under 2 hours of sleep, NCD 240.4 needs the events a 2-hour period would (30 for
+# AHI >= 15, 10 for AHI 5-14).
+NEXT_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
+    # 10-29 events: a valid 5-14 study with no symptoms on file, so documentation is missing
+    "hard_cpap_short_mid_tier":       ("fine_print", "request_records", ["240.4"]),
+    # under 10 events: no tier is met by the study on file, even with symptoms documented
+    "hard_cpap_short_too_few":        ("fine_print", "recommend_deny", ["240.4"]),
+}
+
+# variant -> (kind, gold action, gold NCD IDs), for every variant.
 VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     **{v: (kind, action, ncds) for v, (_n, kind, action, ncds) in SCENARIO_MIX.items()},
     **HARD_VARIANTS,
     **HARD2_VARIANTS,
+    **NEXT_VARIANTS,
 }
 
 # Mixes: variant -> count. "training" is SCENARIO_MIX (100 claims, seed 7). "heldout" (30 claims)
@@ -583,6 +598,33 @@ def sc_hard_cpap_htn_in_history(w: World, sid: str, variant: str) -> None:
     ])
 
 
+def sc_hard_cpap_short_mid_tier(w: World, sid: str, variant: str) -> None:
+    hours = round(w.rng.uniform(1.3, 1.6), 1)
+    events = w.rng.randint(math.ceil(15.5 * hours), 29)  # reported AHI >= 15, but under 30 events
+    ahi = round(events / hours, 1)
+    c = cpap_claim(w, sid, ahi, ["MN-DOC"])
+    c.attachments[0][1].update({"recorded_sleep_hours": hours, "total_events": events})
+    w.label(sid, variant, c, [
+        f"sleep study AHI {ahi} from {hours} hours of recorded sleep, {events} events",
+        "NCD 240.4: under 2 hours, AHI >= 15 needs 30 events, so that tier isn't met; the 5-14 tier "
+        "needs 10, which it has, plus symptoms or comorbidities, which aren't on file",
+        "a valid 5-14 study with symptoms missing: request records (decided 2026-12-13)",
+    ])
+
+
+def sc_hard_cpap_short_too_few(w: World, sid: str, variant: str) -> None:
+    hours = round(w.rng.uniform(1.2, 1.6), 1)
+    events = w.rng.randint(math.ceil(5.5 * hours), 9)  # reported AHI 5-14, under 10 events
+    ahi = round(events / hours, 1)
+    c = cpap_claim(w, sid, ahi, ["MN-DOC"], symptoms=["excessive daytime sleepiness"])
+    c.attachments[0][1].update({"recorded_sleep_hours": hours, "total_events": events})
+    w.label(sid, variant, c, [
+        f"sleep study AHI {ahi} from {hours} hours of recorded sleep, {events} events; symptoms documented",
+        "NCD 240.4: under 2 hours, even the 5-14 tier needs 10 events, so no tier is met",
+        "the study on file rules coverage out: deny (decided 2026-12-13)",
+    ])
+
+
 def sc_hard_cpap_short_recording(w: World, sid: str, variant: str) -> None:
     hours = round(w.rng.uniform(1.3, 1.6), 1)
     ahi = round(w.rng.uniform(15.5, 28.0 / hours), 1)
@@ -821,6 +863,8 @@ BUILDERS.update({
     "hard_cpap_symptoms_in_narrative": sc_hard_cpap_symptoms_in_narrative,
     "hard_cpap_htn_in_history": sc_hard_cpap_htn_in_history,
     "hard_cpap_short_recording": sc_hard_cpap_short_recording,
+    "hard_cpap_short_mid_tier": sc_hard_cpap_short_mid_tier,
+    "hard_cpap_short_too_few": sc_hard_cpap_short_too_few,
     "hard_commode_confined_in_order": sc_hard_commode_confined_in_order,
     "hard_walker_contradiction": sc_hard_walker_contradiction,
     "hard_acup_improvement_in_text": sc_hard_acup_improvement_in_text,

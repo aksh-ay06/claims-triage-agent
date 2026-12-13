@@ -42,6 +42,7 @@ ACUP_ALLOWED_SPECIALTIES = {"internal_medicine", "physical_medicine", "nurse_pra
                             "orthopedic_surgery", "neurosurgery"}
 ACUP_COURSE, ACUP_ANNUAL_MAX = 12, 20  # 12 visits in 90 days; 8 more with improvement; 20 a year
 CPAP_AHI_ALONE, CPAP_AHI_WITH_SYMPTOMS = 15, 5  # NCD 240.4: AHI >= 15, or 5-14 with symptoms/comorbidity
+CPAP_MIN_HOURS = 2  # under 2 hours of sleep, the events must reach what a 2-hour period needs
 NON_COVERED_ITEMS = {"E0240": "NCD 280.1: bathtub seats are comfort or convenience items"}
 COMMODE = "E0163"  # NCD 280.1: covered only if the patient is confined to bed or room
 WALKER = "E0130"
@@ -136,6 +137,13 @@ def _policy_line(c: "_Claim", line: dict) -> tuple[Action, str, str] | None:
         ahi = study.get("ahi")
         if ahi is None:
             return Action.REQUEST_RECORDS, "cpap.no_ahi", "sleep study without an AHI"
+        hours, events = study.get("recorded_sleep_hours"), study.get("total_events")
+        if hours is not None and hours < CPAP_MIN_HOURS and events is not None:
+            # Short recording (rule added 2026-12-13): the AHI only counts up to what the events support.
+            if events < CPAP_AHI_WITH_SYMPTOMS * CPAP_MIN_HOURS:
+                return Action.RECOMMEND_DENY, "cpap.short_too_few_events", f"{events} events in {hours} h"
+            if events < CPAP_AHI_ALONE * CPAP_MIN_HOURS:
+                ahi = min(ahi, CPAP_AHI_ALONE - 0.1)  # the 5-14 tier at most
         if ahi >= CPAP_AHI_ALONE:
             return Action.RECOMMEND_PAY, "cpap.ahi_15_plus", f"AHI {ahi}"
         if ahi >= CPAP_AHI_WITH_SYMPTOMS:

@@ -1,6 +1,6 @@
 # Project Plan: Claims Exception Triage Agent
 
-Status: **plan approved 2026-12-06; data generator, read tools, agent loop, approvals, rules baseline, held-out set and eval runner built; labels reviewed (2026-12-13); training eval on 20 claims: 19/20; held-out run (once): agent 83% vs rules 47%, 0 wrong pays. triage-v2 scored on a second held-out set: v2 97% vs v1 67% vs rules 40%, 0 wrong pays or denies; v2 is the default; evidence-fact checker built.** Started 2026-12-06.
+Status: **plan approved 2026-12-06; data generator, read tools, agent loop, approvals, rules baseline, held-out set and eval runner built; labels reviewed (2026-12-13); training eval on 20 claims: 19/20; held-out run (once): agent 83% vs rules 47%, 0 wrong pays. triage-v2 scored on a second held-out set: v2 97% vs v1 67% vs rules 40%, 0 wrong pays or denies; v2 is the default; evidence-fact checker built; short-recording label rule settled for the next set.** Started 2026-12-06.
 
 Project 2 of the portfolio. Project 1,
 [coverage-policy-assistant](https://github.com/aksh-ay06/coverage-policy-assistant), answers

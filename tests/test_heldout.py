@@ -147,3 +147,40 @@ def test_policy_rules_miss_every_new_hard_claim(heldout2):
     for lab in labels:
         if lab["variant"] in HARD2_VARIANTS:
             assert triage(conn, lab["claim_id"], "policy").action != lab["gold_action"], lab["variant"]
+
+
+# ---- short sleep recordings, split by events (decided 2026-12-13; for the next held-out set)
+
+from claims_triage.data.generate import NEXT_VARIANTS  # noqa: E402
+
+
+def test_next_variants_are_in_no_mix_and_frozen_sets_keep_the_old_label():
+    assert not any(set(NEXT_VARIANTS) & set(m) for m in MIXES.values())
+    assert HARD_VARIANTS["hard_cpap_short_recording"][1] == "recommend_deny"  # frozen as scored
+    assert {"hard_cpap_short_recording"} <= set(MIXES["heldout"]) & set(MIXES["heldout2"])
+
+
+def test_short_recordings_split_by_events(tmp_path, monkeypatch):
+    monkeypatch.setitem(MIXES, "short_test", {"hard_cpap_short_mid_tier": 6, "hard_cpap_short_too_few": 6})
+    generate(5, tmp_path / "c.sqlite", tmp_path / "l.jsonl", mix="short_test")
+    conn = sqlite3.connect(f"file:{(tmp_path / 'c.sqlite').as_posix()}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    labels = load_labels(tmp_path / "l.jsonl")
+    try:
+        mid, few = claims_of(labels, "hard_cpap_short_mid_tier"), claims_of(labels, "hard_cpap_short_too_few")
+        assert len(mid) == len(few) == 6
+        gold = {lab["claim_id"]: lab["gold_action"] for lab in labels}
+        for cid in mid:
+            s = att(conn, cid)["sleep_study"]
+            assert s["recorded_sleep_hours"] < 2 and 10 <= s["total_events"] < 30 and s["ahi"] >= 15
+            assert s["documented_symptoms"] == [] and s["documented_comorbidities"] == []
+            assert gold[cid] == "request_records"
+            assert triage(conn, cid, "policy").action == "request_records"
+        for cid in few:
+            s = att(conn, cid)["sleep_study"]
+            assert s["recorded_sleep_hours"] < 2 and s["total_events"] < 10 and 5 <= s["ahi"] < 15
+            assert s["documented_symptoms"]  # symptoms don't rescue a study too short for any tier
+            assert gold[cid] == "recommend_deny"
+            assert triage(conn, cid, "policy").action == "recommend_deny"
+    finally:
+        conn.close()
