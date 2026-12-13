@@ -52,6 +52,15 @@ Method, label corrections and per-claim analysis are in [DECISIONS.md](DECISIONS
 Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/). Credentials: `ant auth login` or
 `ANTHROPIC_API_KEY`.
 
+To run through the [LLM gateway](https://github.com/aksh-ay06/llm-gateway) (failover between
+upstreams, caching, a daily budget, a trace and cost record per call), set two variables. No code
+change; unset them to call the API directly again.
+
+```bash
+ANTHROPIC_BASE_URL=http://localhost:8080     # the gateway
+ANTHROPIC_API_KEY=<gateway key for claims-triage>       # for eval runs: the claims-triage-evals key (no cache)
+```
+
 ```bash
 uv sync --extra llm --extra api
 uv run pytest                                  # no API calls
