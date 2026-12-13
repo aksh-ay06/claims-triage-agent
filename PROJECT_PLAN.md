@@ -214,7 +214,8 @@ fact checked against the record it cites (`evidence_check.py`, no LLM; also `tri
 - **Guardrails:** strict tool schemas, a fixed action list, injection scenarios in the evals.
 - **Evals:** scenario set, held-out set, rules baseline, trajectory checks.
 - **Tests:** pytest for the data generator, each tool, the queue and executor, and the loop
-  with a fake client (no API calls in CI).
+  with a fake client (no API calls in CI). Built: GitHub Actions on Python 3.11 and 3.12, on every
+  push to main and every pull request (`.github/workflows/tests.yml`).
 - **Logging:** JSONL audit log per run.
 
 ## Tech choices (proposed)

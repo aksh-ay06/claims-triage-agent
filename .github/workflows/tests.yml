@@ -1,0 +1,41 @@
+# Runs the test suite on every push and pull request. No API calls and no secrets: the agent tests
+# drive the SDK against scripted responses, the data is generated from fixed seeds, and the tests that
+# need Project 1 (the `policy` extra, a sibling checkout) skip themselves when it isn't installed.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+
+      # --frozen: install exactly what uv.lock pins, without re-resolving (Project 1's path source
+      # isn't checked out here, and the `policy` extra that needs it isn't installed).
+      - name: Install
+        run: uv sync --frozen --extra llm
+
+      - name: Test
+        run: uv run --frozen pytest -q

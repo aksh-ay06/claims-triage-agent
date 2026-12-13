@@ -786,3 +786,18 @@ scaffold; the decisions are mine.
 
 - **Open:** the same reasoning might apply to other cleared duplicates. A walker (E0130) billed with
   no mobility assessment on file is one. I haven't decided that, and those labels are unchanged.
+
+## 2026-12-13: CI: the test suite on GitHub Actions
+
+- **What it runs:** `.github/workflows/tests.yml` runs `uv sync --frozen --extra llm`, then
+  `pytest`, on Python 3.11 and 3.12. It runs on every push to main, every pull request, and on demand.
+  It has read-only permissions, no secrets, and no API calls: the agent tests drive the SDK against
+  scripted responses, and every data set is generated from its seed.
+- **What it skips:** the Project 1 integration tests. Project 1 is a sibling checkout (a uv path
+  source in the `policy` extra), so CI doesn't install it, and those tests skip themselves. `--frozen`
+  installs exactly what `uv.lock` pins, without re-resolving the missing path. Locally, with Project 1
+  beside it, the full suite runs.
+- **Checked before pushing:** a fresh clone with no Project 1 beside it, the same two commands, on
+  3.11 and 3.12. Both gave 139 passed and 2 skipped (the two Project 1 modules).
+- **Fixed along the way:** the README said `uv sync` and then `pytest`. The agent tests import the SDK,
+  which only comes with the `llm` extra, so it now says `uv sync --extra llm`.

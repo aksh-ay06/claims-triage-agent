@@ -1,5 +1,7 @@
 # Claims Exception Triage Agent
 
+[![tests](https://github.com/aksh-ay06/claims-triage-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/aksh-ay06/claims-triage-agent/actions/workflows/tests.yml)
+
 An agent that triages a pended claim from the exceptions queue. It reads the claim, the member's
 claim history and the provider record, checks Medicare national coverage through
 [coverage-policy-assistant](https://github.com/aksh-ay06/coverage-policy-assistant) (Project 1,
@@ -14,8 +16,8 @@ All claims, members and providers are **synthetic**, generated from a fixed seed
 ## Quickstart
 
 ```bash
-uv sync                      # core + dev tools; no API, no Project 1
-uv run pytest
+uv sync --extra llm          # core, the SDK and dev tools; no API calls, no Project 1
+uv run pytest                # what CI runs (.github/workflows/tests.yml); Project 1 tests skip without it
 uv run triage data generate --seed 7   # data/claims-seed7.sqlite + draft labels in evals/drafts/
 uv run triage data generate --set heldout   # 30 held-out claims, seed 11: data/claims-heldout-seed11.sqlite
 uv run triage data generate --set heldout2  # 30 more for scoring triage-v2, seed 13
