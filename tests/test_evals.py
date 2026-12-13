@@ -134,12 +134,16 @@ def test_heldout_guards(tmp_path):
                         encoding="utf-8")
     assert resolve_labels("heldout", reviewed)[2] is True
     results = tmp_path / "results"
-    check_heldout_not_run("heldout", results)  # nothing yet
+    check_heldout_not_run("heldout", "triage-v1", results)  # nothing yet
     (results / "run1").mkdir(parents=True)
-    (results / "run1" / "summary.json").write_text(json.dumps({"config": {"set": "heldout"}}), encoding="utf-8")
-    with pytest.raises(EvalRefused, match="runs once"):
-        check_heldout_not_run("heldout", results)
-    check_heldout_not_run("training", results)
+    (results / "run1" / "summary.json").write_text(
+        json.dumps({"config": {"set": "heldout2", "prompt_version": "triage-v1"}}), encoding="utf-8")
+    with pytest.raises(EvalRefused, match="runs there once"):
+        check_heldout_not_run("heldout2", "triage-v1", results)
+    check_heldout_not_run("heldout2", "triage-v2", results)  # another version may run once
+    check_heldout_not_run("training", "triage-v1", results)
+    with pytest.raises(EvalRefused, match="written from"):
+        check_heldout_not_run("heldout", "triage-v2", results)
 
 
 def test_select_and_required_tools(data):

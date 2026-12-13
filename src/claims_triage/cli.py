@@ -143,7 +143,7 @@ def run_eval_cmd(args) -> int:
     try:
         labels_path, labels, reviewed = resolve_labels(args.eval_set, args.labels)
         if not args.resume:
-            check_heldout_not_run(args.eval_set)
+            check_heldout_not_run(args.eval_set, prompt)
         if args.eval_set.startswith("heldout") and (args.per_variant or args.claims):
             raise EvalRefused("the held-out set runs whole, once; no subsets")
         chosen = select(labels, args.per_variant, args.claims)

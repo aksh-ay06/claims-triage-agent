@@ -379,3 +379,16 @@ scaffold; the decisions are mine.
   - Request records rather than deny when chronicity is undocumented. A low back pain code
     without G89.29 could be read either way.
   - Clinical review rather than deny for the oxygen contradiction.
+
+## 2026-12-13: Heldout2 labels reviewed; each prompt runs once per held-out set
+
+- **Labels:** `evals/heldout2.jsonl`, all 30 gold actions kept as drafted. I decided (Claude asked):
+  - **No resting oxygen reading → request records,** not deny.
+  - **Acupuncture with chronicity undocumented → request records,** not deny.
+  - **Oxygen resting field vs narrative → clinical review,** the same rule as the walker.
+  - The rest approved as drafted. The 14 earlier scenarios keep the decisions from the first review,
+    recorded in `review_decision`. A test regenerates heldout2 and checks it against the reviewed file.
+- **The guard is now once per prompt version per held-out set,** so v1 and v2 can both run on
+  heldout2 for a side-by-side comparison (about $2 each). A repeat of the same version is refused.
+- **And never a prompt on the set it was written from:** v2 is refused on the first held-out set,
+  because its fixes come from those misses (`WRITTEN_FROM` in `evals.py`).

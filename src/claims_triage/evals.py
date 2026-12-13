@@ -5,8 +5,8 @@ Rules this module enforces (PROJECT_PLAN.md, Evaluation):
 - Evals never execute anything: each claim gets a throwaway in-memory queue, the claims store is
   opened read-only, and the approval-integrity metric checks that nothing consequential was approved
   or applied.
-- The held-out set runs once, on reviewed labels: drafts are refused, and so is a second run once a
-  held-out summary exists. An interrupted run can be resumed (same config), not restarted.
+- Held-out sets run on reviewed labels only, each prompt version once per set, and never a prompt on
+  the set it was written from. An interrupted run can be resumed (same config), not restarted.
 - Every claim's record is appended to claims.jsonl as soon as it finishes, so a crash or the budget
   stopping the run never loses paid work. A resume skips finished claims and retries errored ones.
 """
@@ -93,13 +93,25 @@ def select(labels: list[dict], per_variant: int | None = None, claim_ids: list[s
     return list(labels)
 
 
-def check_heldout_not_run(eval_set: str, results: Path = RESULTS) -> None:
-    if not is_heldout(eval_set) or not results.exists():
+# Held-out sets a prompt was written from: running it there would only score what it was fitted to.
+WRITTEN_FROM = {"triage-v2": {"heldout"}}
+
+
+def check_heldout_not_run(eval_set: str, prompt_version: str, results: Path = RESULTS) -> None:
+    """Each prompt version runs once on each held-out set, and never on a set it was written from."""
+    if not is_heldout(eval_set):
         return
-    done = [p.parent.name for p in results.glob("*/summary.json")
-            if json.loads(p.read_text(encoding="utf-8")).get("config", {}).get("set") == eval_set]
+    if eval_set in WRITTEN_FROM.get(prompt_version, set()):
+        raise EvalRefused(f"{prompt_version} was written from the {eval_set} misses; score it on another held-out set")
+    if not results.exists():
+        return
+    done = []
+    for p in results.glob("*/summary.json"):
+        cfg = json.loads(p.read_text(encoding="utf-8")).get("config", {})
+        if cfg.get("set") == eval_set and cfg.get("prompt_version") == prompt_version:
+            done.append(p.parent.name)
     if done:
-        raise EvalRefused(f"the {eval_set} set has already been run ({done[0]}); it runs once")
+        raise EvalRefused(f"{prompt_version} has already run on {eval_set} ({done[0]}); each version runs there once")
 
 
 # ---------------------------------------------------------------- estimate
