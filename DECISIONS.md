@@ -56,3 +56,18 @@ scaffold; the decisions are mine.
   - judgment calls in the gold actions: AHI 5-14 with no symptoms documented is "request
     records" rather than deny; a commode order silent on confinement is "request records";
     an excluded provider is "refer to SIU" rather than deny; a chiropractor billing acupuncture is deny.
+
+## 2026-12-12: The claims and provider tools return raw records, with light summaries (Claude drafted them)
+
+- **What:** `get_claim`, `get_claim_history` and `get_provider` are plain functions over a
+  read-only SQLite connection, typed and documented so the Tool Runner's `@beta_tool` can wrap
+  them unchanged. Bad IDs, unknown codes and bad dates raise a `ToolError` with a message the
+  model can act on, returned as an `is_error` result.
+- **Summaries, not conclusions:** history comes back as dated lines plus counts by service and
+  status. The tool doesn't apply any coverage rule (no "visits left this year"); finding the
+  limit in the policy and comparing it is the agent's job, and that is what the eval measures.
+- **Untrusted text is labelled:** submitter notes only appear inside `submitter_notes` with a
+  caution that they are data, not instructions. The real defence stays the approval gate.
+- **Read-only by construction:** the connection is opened `mode=ro`; a test checks that a write fails.
+- **I'd change it if:** the agent miscounts dated lines in the eval; then a windowed count
+  (`since`/`until` already exist) or a count-only mode is the next step.

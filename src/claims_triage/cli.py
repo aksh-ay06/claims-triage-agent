@@ -20,6 +20,19 @@ def build_parser() -> argparse.ArgumentParser:
     gen.add_argument("--db", type=Path, help="default: data/claims-seed<seed>.sqlite")
     gen.add_argument("--labels", type=Path, help="default: evals/drafts/labels-seed<seed>.jsonl")
 
+    show = sub.add_parser("show", help="call a read tool by hand and print its JSON (free, no API)")
+    show.add_argument("--db", type=Path, help="default: $TRIAGE_DB or data/claims-seed7.sqlite")
+    show_sub = show.add_subparsers(dest="show_cmd", required=True)
+    show_sub.add_parser("claim").add_argument("claim_id")
+    hist = show_sub.add_parser("history")
+    hist.add_argument("member_id")
+    hist.add_argument("--service")
+    hist.add_argument("--since")
+    hist.add_argument("--until")
+    prov = show_sub.add_parser("provider")
+    prov.add_argument("npi")
+    prov.add_argument("--member")
+
     run = sub.add_parser("run", help="triage one pended claim (paid: calls Claude)")
     run.add_argument("claim_id")
 
@@ -34,6 +47,28 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def show(args) -> int:
+    from .tools.base import ToolError, open_store
+    from .tools.claims import get_claim, get_claim_history
+    from .tools.provider import get_provider
+
+    conn = open_store(args.db)
+    try:
+        if args.show_cmd == "claim":
+            out = get_claim(conn, args.claim_id)
+        elif args.show_cmd == "history":
+            out = get_claim_history(conn, args.member_id, args.service, args.since, args.until)
+        else:
+            out = get_provider(conn, args.npi, args.member)
+    except ToolError as e:
+        print(f"tool error: {e}", file=sys.stderr)
+        return 1
+    finally:
+        conn.close()
+    print(json.dumps(out, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
     if args.cmd == "data" and args.data_cmd == "generate":
@@ -45,6 +80,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"wrote {db} and {labels} (draft labels: review before any eval run)")
         print(json.dumps(summary, indent=2))
         return
+    if args.cmd == "show":
+        sys.exit(show(args))
     print(f"`triage {args.cmd}` is not built yet (scaffold only; see PROJECT_PLAN.md).", file=sys.stderr)
     sys.exit(2)
 

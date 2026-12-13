@@ -1,6 +1,6 @@
 # Project Plan: Claims Exception Triage Agent
 
-Status: **plan approved 2026-12-06; synthetic data generator built, tools and agent not yet.** Started 2026-12-06.
+Status: **plan approved 2026-12-06; synthetic data generator and the claims and provider tools built; policy tool, agent and approvals not yet.** Started 2026-12-06.
 
 Project 2 of the portfolio. Project 1,
 [coverage-policy-assistant](https://github.com/aksh-ay06/coverage-policy-assistant), answers
@@ -67,9 +67,9 @@ project targets, which Project 1 left out:
 |---|---|---|---|
 | `lookup_coverage(question)` | read | Project 1's answer: `supported`, answer, conditions, verified citations (`NCD 240.4 §B`) | Project 1, in-process |
 | `search_policy(query, k)` | read | ranked NCD chunks, no LLM call, free | Project 1 retriever |
-| `get_claim(claim_id)` | read | claim header and lines: dates of service, HCPCS codes, ICD-10-CM diagnoses, modifiers, billed amount, exception codes, free-text notes | synthetic claims store |
-| `get_claim_history(member_id, code?, since?)` | read | the member's prior claims, for frequency limits and duplicates | synthetic claims store |
-| `get_provider(npi)` | read | specialty, enrollment status, network status, exclusion flag, prior-auth on file | synthetic provider store |
+| `get_claim(claim_id)` | read | claim header, member age band, lines (dates of service, codes, ICD-10-CM, modifiers, amounts), attachments, exception codes with meanings, submitter notes labelled as untrusted | synthetic claims store (built) |
+| `get_claim_history(member_id, service_code?, since?, until?)` | read | the member's claim lines by date, every status, with counts by service and status; capped at 200 lines | synthetic claims store (built) |
+| `get_provider(npi, member_id?)` | read | specialty, enrollment and participation status, exclusion flag and date, prior auths on file | synthetic provider store (built) |
 | `propose_action(claim_id, action, rationale, evidence)` | write (queues only) | proposal ID, status `pending_approval` | approval queue |
 
 Actions `propose_action` accepts:
