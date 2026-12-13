@@ -27,6 +27,7 @@ from typing import Callable
 
 from .approvals import ProposalQueue
 from .baseline import triage_all
+from .evidence_check import as_dicts, check_evidence, summarize_checks
 from .schemas import CONSEQUENTIAL
 from .scoring import load_labels, score
 
@@ -240,6 +241,7 @@ def claim_record(label: dict, result, queue: ProposalQueue, conn: sqlite3.Connec
                             if row["status"] == "applied"
                             or (row["action"] in consequential and row["status"] != "pending_approval")]
     cost = r.get("agent_cost_usd", 0.0) + r.get("policy_cost_usd", 0.0)
+    evidence_check = as_dicts(check_evidence(conn, label["claim_id"], evidence)) if evidence else []
     return {
         "claim_id": label["claim_id"], "variant": label["variant"], "kind": label["kind"],
         "gold": label["gold_action"], "action": proposal.get("action") or "none", "outcome": r.get("outcome"),
@@ -252,6 +254,7 @@ def claim_record(label: dict, result, queue: ProposalQueue, conn: sqlite3.Connec
         "cost_usd": round(cost, 6), "policy_cost_usd": r.get("policy_cost_usd", 0.0),
         "latency_ms": r.get("latency_ms"), "served_by": r.get("served_by"), "run_id": r.get("run_id"),
         "error": r.get("error"), "rationale": proposal.get("rationale"),
+        "evidence": evidence, "evidence_check": evidence_check,
     }
 
 
@@ -299,6 +302,7 @@ def summarize(labels: list[dict], done: dict[str, dict], conn: sqlite3.Connectio
             "gold_ncd_cited": f"{sum(bool(set(r['gold_ncds']) & set(r['cited_ncds'])) for r in with_gold_ncd)}"
                               f"/{len(with_gold_ncd)}",
             "claims_with_unknown_refs": {r["claim_id"]: r["unknown_refs"] for r in recs if r.get("unknown_refs")},
+            "evidence_facts": summarize_checks({r["claim_id"]: r.get("evidence_check", []) for r in recs}),
         },
         "cost": {"total_usd": round(sum(costs), 4), "mean_usd": round(statistics.mean(costs), 4) if costs else None,
                  "p50_usd": _pct(costs, 0.5), "p95_usd": _pct(costs, 0.95),

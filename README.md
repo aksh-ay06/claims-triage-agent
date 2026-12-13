@@ -42,6 +42,7 @@ uv run triage eval --per-variant 1           # 20 training claims: estimate only
 uv run triage eval --per-variant 1 --paid    # run it; results in evals/results/<date>-training-.../
 uv run triage eval --resume evals/results/<folder> --paid   # continue an interrupted run
 uv run triage eval --prompt triage-v1 ...    # default is triage-v2; or TRIAGE_PROMPT; triage run takes --prompt too
+uv run triage check-evidence evals/results/*/   # check each evidence fact against the records (free)
 
 # review: a person approves or rejects; approve executes (the agent can't reach any of this)
 export TRIAGE_REVIEWER=your-name             # or pass --reviewer

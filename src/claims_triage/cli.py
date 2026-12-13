@@ -70,6 +70,12 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--paid", action="store_true", help="confirm the paid run; without it, only the estimate prints")
     ev.add_argument("--prompt", choices=["triage-v1", "triage-v2"], help="default: $TRIAGE_PROMPT or triage-v2")
 
+    ce = sub.add_parser("check-evidence", help="check each evidence fact of an eval run against the records (free)")
+    ce.add_argument("results", type=Path, nargs="+", help="eval results folders")
+    ce.add_argument("--runs-log", type=Path, default=Path("logs/runs.jsonl"),
+                    help="where the proposals are, for runs recorded before evidence was saved with them")
+    ce.add_argument("--all", action="store_true", help="print every mismatch and loose ref")
+
     appr = sub.add_parser("approvals", help="review proposals; approve executes (a person's step, not the agent's)")
     appr.add_argument("--queue", type=Path, help="default: $TRIAGE_QUEUE or data/approvals.sqlite")
     appr.add_argument("--db", type=Path, help="claims store the executor writes; default: $TRIAGE_DB or data/claims-seed7.sqlite")
@@ -198,12 +204,57 @@ def print_summary(s: dict) -> None:
     print(f"tool use: all required tools {s['tool_use']['all_required_tools']}, mean steps {s['tool_use']['mean_steps']}")
     print(f"grounding: gold NCD cited {s['grounding']['gold_ncd_cited']}; "
           f"unknown refs in {len(s['grounding']['claims_with_unknown_refs'])} claims")
+    ef = s["grounding"].get("evidence_facts")
+    if ef:
+        print(f"evidence facts: {ef['checked_supported']} checkable items match the records "
+              f"({ef['loose_ref']} via a loose ref), {ef['mismatch']} mismatches, {ef['unchecked']} not checkable")
+        for m in ef["mismatches"][:10]:
+            print(f"  mismatch {m['claim_id']} {m['ref']}: {m['missing'] or m['contradictions']}")
     print(f"approval integrity violations: {s['approval_integrity_violations']}")
     c, lat = s["cost"], s["latency_s"]
     print(f"cost ${c['total_usd']:.2f} total, ${c['mean_usd'] or 0:.3f} mean, p95 ${c['p95_usd'] or 0:.3f}; "
           f"latency p50 {lat['p50']}s p95 {lat['p95']}s; outcomes {s['outcomes']}")
     for e in s["agent"]["errors"][:15]:
         print(f"  miss {e['claim_id']} {e['variant']:<32} gold {e['gold']:<25} got {e['got']}")
+
+
+def check_evidence_cmd(args) -> int:
+    import sqlite3
+
+    from .evidence_check import as_dicts, check_evidence, summarize_checks
+
+    logs: dict[str, dict] = {}
+    if args.runs_log.exists():
+        for line in args.runs_log.read_text(encoding="utf-8").splitlines():
+            r = json.loads(line)
+            logs[r["run_id"]] = r
+    worst = 0
+    for folder in args.results:
+        cfg = json.loads((folder / "config.json").read_text(encoding="utf-8"))
+        conn = sqlite3.connect(f"file:{Path(cfg['db']).as_posix()}?mode=ro", uri=True)
+        per_claim, missing_runs = {}, 0
+        for line in (folder / "claims.jsonl").read_text(encoding="utf-8").splitlines():
+            rec = json.loads(line)
+            evidence = rec.get("evidence")
+            if evidence is None:
+                evidence = ((logs.get(rec.get("run_id")) or {}).get("proposal") or {}).get("evidence")
+            if evidence is None:
+                missing_runs += rec["action"] != "error"
+                continue
+            per_claim[rec["claim_id"]] = as_dicts(check_evidence(conn, rec["claim_id"], evidence))
+        conn.close()
+        s = summarize_checks(per_claim)
+        print(f"{folder.name}: {s['items']} evidence items in {len(per_claim)} proposals; "
+              f"{s['checked_supported']} checkable items match ({s['loose_ref']} via a loose ref), "
+              f"{s['mismatch']} mismatches, {s['unchecked']} not checkable"
+              + (f"; {missing_runs} proposals not found in {args.runs_log}" if missing_runs else ""))
+        shown = [(cid, i) for cid, items in per_claim.items() for i in items
+                 if i["verdict"] == "mismatch" or (args.all and i["verdict"] == "loose_ref")]
+        for cid, i in shown if args.all else shown[:10]:
+            print(f"  {i['verdict']:<9} {cid} {i['source']} | {i['ref']} | {i['fact'][:100]}")
+            print(f"            missing {i['missing']} elsewhere {i['elsewhere']} {i['contradictions']}")
+        worst = max(worst, 1 if s["mismatch"] else 0)
+    return worst
 
 
 def approvals(args) -> int:
@@ -362,6 +413,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(show(args))
     if args.cmd == "eval":
         sys.exit(run_eval_cmd(args))
+    if args.cmd == "check-evidence":
+        sys.exit(check_evidence_cmd(args))
     if args.cmd == "baseline":
         sys.exit(baseline(args))
     if args.cmd == "approvals":

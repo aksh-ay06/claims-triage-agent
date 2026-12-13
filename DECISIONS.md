@@ -452,3 +452,43 @@ scaffold; the decisions are mine.
   duplicates, provider edits and all 3 injection claims.
 - **Other checks:** all required tools, the gold NCD cited 11/11, no unknown references, no integrity
   violations. $1.24 ($0.062 a claim, the same as v1); 3.6 steps a claim (v1 3.45).
+
+## 2026-12-13: evidence-fact checker: every checkable fact in all five runs matches the records
+
+- **What it checks** (`src/claims_triage/evidence_check.py`, no LLM, free). Until now the eval only
+  checked that the claim IDs and NPIs in the evidence exist. Now it pulls the checkable parts out of
+  each fact and looks them up:
+  - dates, dollar amounts, readings (AHI, SpO2), ICD-10, HCPCS and service codes, and IDs;
+  - for provider facts, "active" and "(not) excluded" against the provider's real status;
+  - for policy facts, quoted text and numbers against the NCD's text from Project 1.
+
+  Each part is found in the record the ref cites (**supported**), elsewhere in what the agent could
+  read (**loose ref**), or nowhere (**mismatch**). Facts with nothing checkable ("no prior CPAP
+  claims", "criteria met") are counted as **not checkable**, not as passing.
+- **Built into `triage eval`** (the summary and each claim's record) and run over the five earlier
+  runs with `triage check-evidence`, which reads their proposals from the run log:
+
+  | run | items | checkable, match | loose ref | mismatch | not checkable |
+  |---|---|---|---|---|---|
+  | training v1 | 96 | 74/74 | 0 | 0 | 22 |
+  | training v2 | 95 | 74/74 | 0 | 0 | 21 |
+  | heldout v1 | 157 | 132/132 | 0 | 0 | 25 |
+  | heldout2 v1 | 152 | 122/122 | 1 | 0 | 30 |
+  | heldout2 v2 | 148 | 120/120 | 2 | 0 | 28 |
+
+  The 3 loose refs all restate the 88% oxygen threshold inside a test-result fact. The threshold is
+  in the NCD the proposal cites, not in the record, which is correct.
+- **The first pass flagged 13 items; none were agent errors.** All were checker bugs, fixed before
+  the numbers above:
+  - line amounts weren't indexed;
+  - a sentence's full stop was read as part of a number;
+  - "since 2026-09-01" is a search bound, not a record fact;
+  - "08/14/2007" in a policy fact was read as numbers;
+  - "42 CFR 410.27" is in the NCD but wasn't read as a number.
+- **Planted errors are caught** (tests): a wrong AHI, amount, date, diagnosis or claim ID; "not
+  excluded" about an excluded provider; "active" about one not enrolled; a made-up policy quote; a
+  wrong policy threshold.
+- **What it doesn't show:** about 1 fact in 6 isn't checkable this way: counts ("12 visits"), absences
+  and judgments. And a true fact can still be the wrong one to rest a decision on. So "0 mismatches"
+  means the agent didn't misstate the records it quoted, not that its reasoning is right; the
+  accuracy numbers cover that.
