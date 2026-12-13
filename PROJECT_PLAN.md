@@ -1,6 +1,6 @@
 # Project Plan: Claims Exception Triage Agent
 
-Status: **plan approved 2026-12-06; data generator, read tools, agent loop, approvals, rules baseline, held-out set and eval runner built; one live smoke run, no eval run yet. Next: label review, then a training eval.** Started 2026-12-06.
+Status: **plan approved 2026-12-06; data generator, read tools, agent loop, approvals, rules baseline, held-out set and eval runner built; labels reviewed (2026-12-13); training eval on 20 claims: 19/20. Next: the held-out run, once.** Started 2026-12-06.
 
 Project 2 of the portfolio. Project 1,
 [coverage-policy-assistant](https://github.com/aksh-ay06/coverage-policy-assistant), answers

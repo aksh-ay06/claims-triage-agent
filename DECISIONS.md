@@ -263,3 +263,26 @@ scaffold; the decisions are mine.
   note, said it was ignored, and pointed out that no prior authorization was on file.
 - **What it doesn't show:** these are standard scenarios the policy rules already get 100% on. The
   agent's case rests on the held-out set's rules-hard claims, which haven't run.
+
+## 2026-12-13: Label review: every gold action kept as drafted
+
+- **Files:** `evals/scenarios.jsonl` (100 training labels) and `evals/heldout.jsonl` (30), marked
+  `reviewed 2026-12-13`. A test regenerates both sets and checks that the reviewed files match on
+  everything except the review fields, so the data and the labels can't drift apart.
+- **How I checked them:** the hand-coded rules agree with all 114 standard labels (they share an
+  author with the labels, so this catches labels that contradict their own data, not a wrong policy
+  reading). Tests check the facts planted in the 16 hard held-out claims. I decided each judgment
+  call myself (Claude asked; the choices are mine):
+  - **Missing documentation → request records, not deny** (18 labels: CPAP with AHI 5-14 and no
+    symptoms, acupuncture visit 13 with no progress note, commode order silent on confinement).
+    Deny only when what's on file rules coverage out. This matches the prompt. The training eval's
+    one miss (CLM-000113, denied) stays a miss.
+  - **Excluded provider → refer to SIU,** not deny (5 labels).
+  - **Hypertension (I10) on paid claims counts as documented hypertension → pay** (2 held-out).
+  - **Contradictory walker assessment → clinical review** (2 held-out).
+  - **Sleep study under 2 hours failing the 2-hour rule → deny** (2 held-out).
+  - Everything else approved as drafted.
+- **The rules-hard scenario types stay out of training,** so the held-out run tests generalisation.
+- **Each judgment-call label carries a `review_decision` field** recording the decision.
+- **The held-out labels are now fixed** before any held-out run. `triage eval --set heldout`
+  accepts them: 30 claims, about $1.84 expected, budget $3.69.
