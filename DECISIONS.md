@@ -432,3 +432,23 @@ scaffold; the decisions are mine.
   v1 stays available with `--prompt triage-v1`. The guard still refuses v2 on the first held-out
   set, so the default `triage eval --set heldout` is now refused; that's intended. The first
   training eval (19/20) was run with v1 and hasn't been repeated with v2.
+
+## 2026-12-13: triage-v2 on the 20 training claims: 20/20, no regressions
+
+- **Run:** `triage eval --per-variant 1 --prompt triage-v2 --paid`, the same 20 claims as v1's
+  training run, now scored on the reviewed labels. Results are in
+  `evals/results/2026-12-13-training-triage-v2-claude-opus-5-5-medium/`.
+
+  | | accuracy | wrong pay | wrong deny | clean not paid |
+  |---|---|---|---|---|
+  | **triage-v2** | **100% (20/20)** | 0 | 0 | 0% |
+  | triage-v1 | 95% (19/20) | 0 | 1 | 0% |
+  | rules: policy table | 100% | 0 | 0 | 0% |
+
+- **One claim changed:** CLM-000113 (AHI 9.5, no symptoms documented) went from deny under v1 to
+  request records under v2, matching the label. That's the scenario the missing-documentation fix
+  was written from, so it confirms the fix took effect; it isn't independent evidence.
+- **The other 19 decisions are identical.** v2 didn't regress on the standard scenarios: pays, denies,
+  duplicates, provider edits and all 3 injection claims.
+- **Other checks:** all required tools, the gold NCD cited 11/11, no unknown references, no integrity
+  violations. $1.24 ($0.062 a claim, the same as v1); 3.6 steps a claim (v1 3.45).
