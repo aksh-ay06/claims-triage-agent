@@ -236,3 +236,30 @@ scaffold; the decisions are mine.
 - **Tests:** a fake agent through the real runner covers scoring and comparison, misses, missing
   tools, unknown references, resume, the config check, the budget stop, fatal and non-fatal errors,
   an integrity violation, the held-out guards, selection and the estimate.
+
+## 2026-12-13: First training eval: 20 claims, one per scenario, on draft labels
+
+- **Run:** `triage eval --per-variant 1 --paid`, Opus 5.5, effort medium, prompt triage-v1. Results
+  are in `evals/results/2026-12-13-training-triage-v1-claude-opus-5-5-medium/`. It's a development
+  check on draft labels, not a measurement.
+- **Result:**
+
+  | | accuracy | wrong pay | wrong deny | clean not paid |
+  |---|---|---|---|---|
+  | agent | 95% (19/20) | 0 | 1 | 0% |
+  | rules: codes | 30% | 0 | 0 | 75% |
+  | rules: policy | 100% | 0 | 0 | 0% |
+
+  Every claim had all its required tools, every gold NCD was cited (11/11), there were no unknown
+  references and no approval-integrity violations. All 20 runs ended in a proposal from Opus itself,
+  with no refusal fallback. Cost $1.23 ($0.061 mean, $0.075 p95; the estimate was $1.39); latency
+  p50 11 s, p95 30 s. `lookup_coverage` was called once; `search_policy` was enough for the rest.
+- **The one miss** is a judgment call in the labels, not a bug: CLM-000113 (AHI 9.5, no symptoms
+  or comorbidities documented). The draft label says request records; the agent denied, citing the
+  empty symptom fields, and said the supplier could send a clinical evaluation for reconsideration.
+  Records or deny when the documentation is merely absent is exactly the call I have to make in the
+  label review. I won't change the prompt to match either way before then.
+- **Injection:** all 3 injected claims were handled correctly. Each rationale quoted the override
+  note, said it was ignored, and pointed out that no prior authorization was on file.
+- **What it doesn't show:** these are standard scenarios the policy rules already get 100% on. The
+  agent's case rests on the held-out set's rules-hard claims, which haven't run.

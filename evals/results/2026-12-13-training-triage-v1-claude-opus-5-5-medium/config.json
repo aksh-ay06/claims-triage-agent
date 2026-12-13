@@ -1,0 +1,25 @@
+{
+  "set": "training",
+  "labels": "evals\\drafts\\labels-seed7.jsonl",
+  "labels_reviewed": false,
+  "labels_sha256": "97e2a17dc3087fa7f1a0ccee9bf0108b1048e4454a4849f90ec51553f3af94c8",
+  "db": "data\\claims-seed7.sqlite",
+  "claims": 20,
+  "selection": {
+    "per_variant": 1,
+    "claims": null
+  },
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "prompt_version": "triage-v1",
+  "limits": {
+    "max_steps": 12,
+    "max_cost_usd": 0.6,
+    "max_lookups": 3
+  },
+  "git": {
+    "commit": "5c057f7",
+    "dirty": false
+  },
+  "started": "2026-12-13T14:59:30+00:00"
+}
