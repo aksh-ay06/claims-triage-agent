@@ -12,6 +12,11 @@ so it can stop on a fatal tool error before the model sees it, stop as soon as a
 and enforce the cost limit including the policy tool's own Claude calls. It keeps its own copy of
 the conversation so that one nudge ("call propose_action") can continue a run whose model stopped
 without proposing: the runner itself always ends on end_turn.
+
+Unopened-records check (added 2026-12-13, after heldout3 CLM-000212): the first time the agent proposes
+request_records or need_more_info while claims listed in the history it fetched carry attachments it
+never opened, propose_action refuses once and names them. The agent can open them or propose again.
+Nothing is queued by the refused call.
 """
 
 from __future__ import annotations
@@ -57,6 +62,9 @@ PRICES = {
     "claude-haiku-5-5": (0.10, 0.50, 0.01),
 }
 
+# Proposals that say "the records don't settle it": checked once against attachments left unopened.
+ASKS_FOR_MORE = frozenset({Action.REQUEST_RECORDS, Action.NEED_MORE_INFO})
+
 NUDGE = ("You haven't called propose_action. Decide on one action for this claim from what you have "
          "found and call propose_action now; use need_more_info if you can't decide.")
 
@@ -95,6 +103,7 @@ class RunResult:
     policy_cost_usd: float = 0.0
     latency_ms: int = 0
     error: str | None = None
+    unopened_check: list[str] | None = None  # claims named when the unopened-records check fired
 
     @property
     def cost_usd(self) -> float:
@@ -131,6 +140,8 @@ class TriageRun:
         self.run_id = "R-" + uuid.uuid4().hex[:10]
         self.retrieved_ncds: set[str] = set()
         self.lookups = 0
+        self.history_attachments: dict[str, list[str]] = {}  # claim -> attachment kinds, from history calls
+        self.opened: set[str] = {claim_id}
         self.proposal: Proposal | None = None
         self.queued: dict | None = None
         self.fatal: Exception | None = None
@@ -160,12 +171,23 @@ class TriageRun:
         run = self
 
         def get_claim(claim_id: str) -> str:
-            return run._call("get_claim", {"claim_id": claim_id}, lambda: claims.get_claim(run.conn, claim_id))
+            def go():
+                out = claims.get_claim(run.conn, claim_id)
+                run.opened.add(out["claim_id"])
+                return out
+            return run._call("get_claim", {"claim_id": claim_id}, go)
 
         def get_claim_history(member_id: str, service_code: str | None = None, since: str | None = None,
                               until: str | None = None) -> str:
             args = {"member_id": member_id, "service_code": service_code, "since": since, "until": until}
-            return run._call("get_claim_history", args, lambda: claims.get_claim_history(run.conn, **args))
+
+            def go():
+                out = claims.get_claim_history(run.conn, **args)
+                for ln in out["lines"]:
+                    if ln["claim_attachments"]:
+                        run.history_attachments[ln["claim_id"]] = ln["claim_attachments"]
+                return out
+            return run._call("get_claim_history", args, go)
 
         def get_provider(npi: str, member_id: str | None = None) -> str:
             args = {"npi": npi, "member_id": member_id}
@@ -197,6 +219,15 @@ class TriageRun:
                     raise base.ToolError("you already proposed an action for this claim")
                 p = check_proposal(run.claim_id, claim_id, action, rationale, evidence, confidence,
                                    run.retrieved_ncds)
+                unopened = run.unopened_attachments()
+                if p.action in ASKS_FOR_MORE and unopened and run.result.unopened_check is None:
+                    run.result.unopened_check = sorted(unopened)
+                    listed = "; ".join(f"{c} ({', '.join(k)})" for c, k in sorted(unopened.items()))
+                    raise base.ToolError(
+                        f"Not queued yet. Before you propose {p.action.value}: the member's history lists "
+                        f"claims with attachments you haven't opened: {listed}. Open the ones that could bear "
+                        "on the deciding criterion with get_claim, then propose again. If none do, propose the "
+                        "same action again; this check runs once.")
                 run.queued = run.queue.add(p, run.run_id)
                 run.proposal = p
                 return {**run.queued, "message": "Proposal queued. Your work on this claim is done."}
@@ -222,6 +253,9 @@ class TriageRun:
             wrapper.__doc__ = original.__doc__
         return [beta_tool(f) for f in (get_claim, get_claim_history, get_provider, search_policy,
                                        lookup_coverage, propose_action)]
+
+    def unopened_attachments(self) -> dict[str, list[str]]:
+        return {c: k for c, k in self.history_attachments.items() if c not in self.opened}
 
     # ------------------------------------------------------------ loop
 

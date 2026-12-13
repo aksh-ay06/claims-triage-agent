@@ -273,3 +273,81 @@ def test_v2_differs_from_v1_only_by_the_three_fixes():
 def test_v2_is_the_default_prompt():
     from claims_triage.agent import PROMPT_VERSION
     assert PROMPT_VERSION == "triage-v2"
+
+
+# ---------------------------------------------------------------- unopened-records check (heldout3 CLM-000212)
+
+
+@pytest.fixture(scope="module")
+def surgery_world(tmp_path_factory):
+    d = tmp_path_factory.mktemp("agent3")
+    generate(17, d / "claims.sqlite", d / "labels.jsonl", mix="heldout3")
+    labels = {r["variant"]: r for r in map(json.loads, (d / "labels.jsonl").read_text(encoding="utf-8").splitlines())}
+    conn = open_store(d / "claims.sqlite")
+    yield conn, labels
+    conn.close()
+
+
+def surgery_case(surgery_world):
+    conn, labels = surgery_world
+    lab = labels["h3_acup_after_lumbar_surgery"]
+    member = conn.execute("SELECT member_id FROM claims WHERE claim_id = ?", (lab["claim_id"],)).fetchone()[0]
+    noted = conn.execute("SELECT a.claim_id FROM attachments a JOIN claims c USING (claim_id) "
+                         "WHERE c.member_id = ? AND c.claim_id != ?", (member, lab["claim_id"])).fetchone()[0]
+    return lab["claim_id"], member, noted
+
+
+def propose(claim_id, action, i=0):
+    return tool("propose_action", {"claim_id": claim_id, "action": action, "confidence": 0.8,
+                                   "rationale": "The link between the pain and the surgery decides it.",
+                                   "evidence": [{"source": "claim_history", "ref": "history", "fact": "lumbar surgery"}]},
+                i)
+
+
+def test_records_request_with_unopened_attachments_is_refused_once(surgery_world, tmp_path):
+    claim_id, member, noted = surgery_case(surgery_world)
+    api = ScriptedAPI(
+        turn(tool("get_claim", {"claim_id": claim_id})),
+        turn(tool("get_claim_history", {"member_id": member})),
+        turn(propose(claim_id, "request_records", 0)),
+        turn(tool("get_claim", {"claim_id": noted}, 1)),
+        turn(propose(claim_id, "recommend_deny", 1)),
+    )
+    run, queue, _ = make_run(surgery_world, api, "h3_acup_after_lumbar_surgery", tmp_path)
+    r = run.run()
+
+    refused = tool_results(api.requests[3])[0]
+    assert refused["is_error"] and noted in json.dumps(refused["content"]) and "progress_note" in json.dumps(refused)
+    assert r.unopened_check == [noted]
+    assert r.outcome == "proposed" and [p["action"] for p in queue.all()] == ["recommend_deny"]  # nothing queued first
+
+
+def test_the_check_runs_once(surgery_world, tmp_path):
+    claim_id, member, _noted = surgery_case(surgery_world)
+    api = ScriptedAPI(
+        turn(tool("get_claim_history", {"member_id": member})),
+        turn(propose(claim_id, "request_records", 0)),
+        turn(propose(claim_id, "request_records", 1)),
+    )
+    run, queue, _ = make_run(surgery_world, api, "h3_acup_after_lumbar_surgery", tmp_path)
+    r = run.run()
+    assert r.outcome == "proposed" and [p["action"] for p in queue.all()] == ["request_records"]
+
+
+@pytest.mark.parametrize("action,history,open_noted", [
+    ("recommend_deny", True, False),   # only records and need_more_info are checked
+    ("request_records", True, True),   # every listed attachment was opened
+    ("request_records", False, False),  # no history fetched, so nothing is listed
+])
+def test_the_check_does_not_fire(surgery_world, tmp_path, action, history, open_noted):
+    claim_id, member, noted = surgery_case(surgery_world)
+    turns = []
+    if history:
+        turns.append(turn(tool("get_claim_history", {"member_id": member})))
+    if open_noted:
+        turns.append(turn(tool("get_claim", {"claim_id": noted})))
+    turns.append(turn(propose(claim_id, action)))
+    api = ScriptedAPI(*turns)
+    run, queue, _ = make_run(surgery_world, api, "h3_acup_after_lumbar_surgery", tmp_path)
+    r = run.run()
+    assert r.unopened_check is None and [p["action"] for p in queue.all()] == [action]

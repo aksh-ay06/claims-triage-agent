@@ -637,3 +637,32 @@ scaffold; the decisions are mine.
   (hypertension, ischemic heart disease, stroke), its gold becomes pay, with the fact added. That
   changes only CLM-000334: the training, heldout and heldout2 labels and all four databases
   regenerate unchanged. A test checks this for all four sets.
+
+## 2026-12-13: an unopened-records check in the loop, for v2's heldout3 miss
+
+- **The miss:** on CLM-000212, v2's history call listed the surgeon's follow-up claim with a
+  `progress_note`, and the tool's own note says to open attachments with get_claim. v2 didn't open it.
+  It then asked for records because "nothing on file" settled whether the pain was linked to the
+  surgery. On the twin claim, CLM-000060, it opened the note and denied.
+- **My choice: a loop check,** not a prompt v3 or bigger history output. The first time the agent
+  proposes `request_records` or `need_more_info` while claims its history call listed carry attachments
+  it never opened, `propose_action` refuses once. The refusal names those claims and their attachment
+  kinds, and nothing is queued. The agent can open them, or propose the same action again. Why this
+  route:
+  - it's deterministic, and works whatever the prompt;
+  - it costs a step only on those proposals;
+  - "records missing" is exactly the claim the agent can't make while records sit unopened;
+  - it's testable offline.
+
+  Each run logs it in `unopened_check`, and the eval summary counts it.
+- **Replayed on all seven earlier runs** (free, from the logged tool calls): it would have fired twice.
+  Both times it was CLM-000212 (v1 and v2), the target miss. It didn't fire on any correct
+  records request, so it shouldn't push a right answer off course or add cost elsewhere.
+- **Limits:**
+  - **It only covers claims the agent's history call listed.** An agent that filters history by service
+    never sees the other claims, so the check can't name them. That was v1's miss on heldout2's oxygen
+    test on an earlier visit; v2's broad history calls avoid it.
+  - **It checks that attachments were opened, not that they were read well.**
+- **Not yet scored.** heldout3 found this miss, so scoring the fix on it would be scoring on the set
+  the fix came from. A fair score needs a fresh fourth held-out set. The default prompt is unchanged
+  (triage-v2); the check applies to both prompts.

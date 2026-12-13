@@ -1,6 +1,6 @@
 # Project Plan: Claims Exception Triage Agent
 
-Status: **plan approved 2026-12-06; data generator, read tools, agent loop, approvals, rules baseline, held-out set and eval runner built; labels reviewed (2026-12-13); training eval on 20 claims: 19/20; held-out run (once): agent 83% vs rules 47%, 0 wrong pays. triage-v2 scored on a second held-out set: v2 97% vs v1 67% vs rules 40%, 0 wrong pays or denies; v2 is the default; evidence-fact checker built; short-recording label rule settled; heldout3 (NCD fine print neither prompt mentions, one label corrected): v2 97%, v1 73%, rules 57%.** Started 2026-12-06.
+Status: **plan approved 2026-12-06; data generator, read tools, agent loop, approvals, rules baseline, held-out set and eval runner built; labels reviewed (2026-12-13); training eval on 20 claims: 19/20; held-out run (once): agent 83% vs rules 47%, 0 wrong pays. triage-v2 scored on a second held-out set: v2 97% vs v1 67% vs rules 40%, 0 wrong pays or denies; v2 is the default; evidence-fact checker built; short-recording label rule settled; heldout3 (NCD fine print neither prompt mentions, one label corrected): v2 97%, v1 73%, rules 57%; unopened-records check added for v2's one miss, not yet scored.** Started 2026-12-06.
 
 Project 2 of the portfolio. Project 1,
 [coverage-policy-assistant](https://github.com/aksh-ay06/coverage-policy-assistant), answers
@@ -107,6 +107,9 @@ pended claim ──> agent loop (read tools only) ──> propose_action ──>
   lookup_coverage's own calls included; at most 3 lookups; one nudge if the model stops without
   proposing; a refusal also files `need_more_info`. A tool failure the model can't fix (no
   credentials, Project 1 missing) stops the run, files nothing, and is logged.
+- Unopened-records check (2026-12-13): the first `request_records` or `need_more_info` proposal made
+  while claims the agent's history call listed carry attachments it never opened is refused once,
+  naming them, and nothing is queued. The agent opens them or proposes again.
 - `propose_action` checks the proposal first: it must be for the claim being triaged, carry
   evidence (except `need_more_info`), and cite only NCDs a policy tool returned in this run.
 - Two logs. `logs/runs.jsonl` records each agent run: tool calls and arguments, the proposal,

@@ -212,6 +212,8 @@ def print_summary(s: dict) -> None:
         for m in ef["mismatches"][:10]:
             print(f"  mismatch {m['claim_id']} {m['ref']}: {m['missing'] or m['contradictions']}")
     print(f"approval integrity violations: {s['approval_integrity_violations']}")
+    uc = s.get("unopened_check") or {}
+    print(f"unopened-records check fired: {len(uc)} claims" + (f" (then proposed: {uc})" if uc else ""))
     c, lat = s["cost"], s["latency_s"]
     print(f"cost ${c['total_usd']:.2f} total, ${c['mean_usd'] or 0:.3f} mean, p95 ${c['p95_usd'] or 0:.3f}; "
           f"latency p50 {lat['p50']}s p95 {lat['p95']}s; outcomes {s['outcomes']}")

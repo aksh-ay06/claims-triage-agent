@@ -259,6 +259,7 @@ def claim_record(label: dict, result, queue: ProposalQueue, conn: sqlite3.Connec
         "latency_ms": r.get("latency_ms"), "served_by": r.get("served_by"), "run_id": r.get("run_id"),
         "error": r.get("error"), "rationale": proposal.get("rationale"),
         "evidence": evidence, "evidence_check": evidence_check,
+        "unopened_check": r.get("unopened_check"),
     }
 
 
@@ -302,6 +303,8 @@ def summarize(labels: list[dict], done: dict[str, dict], conn: sqlite3.Connectio
             "calls": dict(Counter(t for r in recs for t in r.get("tools", []))),
         },
         "approval_integrity_violations": sum(len(r.get("integrity_violations", [])) for r in recs),
+        # the once-per-run refusal of a records request while history attachments were unopened
+        "unopened_check": {r["claim_id"]: r["action"] for r in recs if r.get("unopened_check")},
         "grounding": {
             "gold_ncd_cited": f"{sum(bool(set(r['gold_ncds']) & set(r['cited_ncds'])) for r in with_gold_ncd)}"
                               f"/{len(with_gold_ncd)}",
