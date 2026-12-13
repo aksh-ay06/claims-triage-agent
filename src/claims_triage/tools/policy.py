@@ -99,7 +99,10 @@ class ProjectOnePolicy:
             "check": {"attempts": r.attempts, "downgraded": r.downgraded, "refused": r.refused},
             "cost": {"model": r.served_by or r.model, "cost_usd": r.cost_usd, "latency_ms": r.latency_ms,
                      "input_tokens": r.input_tokens, "output_tokens": r.output_tokens,
-                     "request_id": r.request_id},
+                     "request_id": r.request_id,
+                     # "gateway": billed by the LLM gateway (a cached answer is $0); "usage": from tokens
+                     "cost_source": getattr(r, "cost_source", "usage"),
+                     "gateway_cache": getattr(r, "gateway_cache", [])},
         }
 
 

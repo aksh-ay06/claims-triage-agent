@@ -83,3 +83,25 @@ def test_lookup_downgrades_an_unverifiable_answer(retriever_state, tmp_path):
                           "How many acupuncture treatments for chronic low back pain are covered per year?")
     assert not out["supported"] and out["check"]["downgraded"] and out["check"]["attempts"] == 2
     assert out["citations"] == []
+
+
+class GatewayAnthropic(FakeAnthropic):
+    """Through the LLM gateway: with_raw_response.parse also returns the gateway's headers."""
+
+    def __init__(self, *answers, headers):
+        super().__init__(*answers)
+        parse = self._parse
+        self.beta.messages.with_raw_response = SimpleNamespace(
+            parse=lambda **kw: SimpleNamespace(parse=lambda: parse(**kw), headers=headers))
+
+
+@pytestmark_p1
+def test_lookup_reports_the_gateway_cost_of_a_cached_answer(retriever_state, tmp_path):
+    good = Answer(supported=True, answer="Up to 20 treatments a year.", conditions=["chronic low back pain"],
+                  citations=[Citation(chunk_id=ACUP_RULES, quote=ACUP_QUOTE)])
+    client = GatewayAnthropic(good, headers={"x-gateway-cost-usd": "0", "x-gateway-cache": "exact"})
+    out = lookup_coverage(policy_with(retriever_state, client, tmp_path),
+                          "How many acupuncture treatments for chronic low back pain are covered per year?")
+    assert out["cost"]["cost_usd"] == 0.0  # the run's policy_cost_usd adds this up
+    assert out["cost"]["cost_source"] == "gateway" and out["cost"]["gateway_cache"] == ["exact"]
+
