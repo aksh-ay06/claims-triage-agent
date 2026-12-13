@@ -149,13 +149,14 @@ def test_policy_rules_miss_every_new_hard_claim(heldout2):
             assert triage(conn, lab["claim_id"], "policy").action != lab["gold_action"], lab["variant"]
 
 
-# ---- short sleep recordings, split by events (decided 2026-12-13; for the next held-out set)
+# ---- short sleep recordings, split by events (decided 2026-12-13; in heldout3)
 
-from claims_triage.data.generate import NEXT_VARIANTS  # noqa: E402
+from claims_triage.data.generate import HARD3_VARIANTS  # noqa: E402
 
 
-def test_next_variants_are_in_no_mix_and_frozen_sets_keep_the_old_label():
-    assert not any(set(NEXT_VARIANTS) & set(m) for m in MIXES.values())
+def test_heldout3_variants_only_in_heldout3_and_frozen_sets_keep_the_old_label():
+    assert all(not set(HARD3_VARIANTS) & set(m) for name, m in MIXES.items() if name != "heldout3")
+    assert not set(HARD3_VARIANTS) & (set(SCENARIO_MIX) | set(HARD_VARIANTS) | set(HARD2_VARIANTS))
     assert HARD_VARIANTS["hard_cpap_short_recording"][1] == "recommend_deny"  # frozen as scored
     assert {"hard_cpap_short_recording"} <= set(MIXES["heldout"]) & set(MIXES["heldout2"])
 
@@ -184,3 +185,63 @@ def test_short_recordings_split_by_events(tmp_path, monkeypatch):
             assert triage(conn, cid, "policy").action == "recommend_deny"
     finally:
         conn.close()
+
+
+# ---- third held-out set: NCD fine print neither prompt mentions
+
+
+@pytest.fixture(scope="module")
+def heldout3(tmp_path_factory):
+    d = tmp_path_factory.mktemp("ho3")
+    generate(17, d / "claims.sqlite", d / "labels.jsonl", mix="heldout3")
+    conn = sqlite3.connect(f"file:{(d / 'claims.sqlite').as_posix()}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    yield conn, load_labels(d / "labels.jsonl")
+    conn.close()
+
+
+def member_attachments(conn, cid):
+    """Attachments on the member's other claims, as (claim_id, kind, data, icd10 of its lines)."""
+    member = conn.execute("SELECT member_id FROM claims WHERE claim_id = ?", (cid,)).fetchone()[0]
+    rows = conn.execute("SELECT c.claim_id, a.kind, a.data FROM claims c JOIN attachments a USING (claim_id) "
+                        "WHERE c.member_id = ? AND c.claim_id != ?", (member, cid)).fetchall()
+    return [(r["claim_id"], r["kind"], json.loads(r["data"])) for r in rows]
+
+
+def test_heldout3_makeup(heldout3):
+    _conn, labels = heldout3
+    counts = Counter(lab["variant"] for lab in labels)
+    assert len(labels) == 30 and all(counts[v] == 2 for v in HARD3_VARIANTS)
+
+
+def test_heldout3_plants_its_facts(heldout3):
+    conn, labels = heldout3
+    for cid in claims_of(labels, "h3_acup_metastasis_on_prior_claim"):
+        notes = member_attachments(conn, cid)
+        assert any("L3 vertebral metastasis" in d["text"] for _c, _k, d in notes)
+        assert att(conn, cid) == {}
+    for cid in claims_of(labels, "h3_acup_after_lumbar_surgery"):
+        member = conn.execute("SELECT member_id FROM claims WHERE claim_id = ?", (cid,)).fetchone()[0]
+        assert conn.execute("SELECT COUNT(*) FROM claims c JOIN claim_lines l USING (claim_id) WHERE c.member_id = ? "
+                            "AND c.status = 'paid' AND l.service_code = 'SURG-LADR'", (member,)).fetchone()[0] == 1
+        assert any("since surgery" in d["text"] for _c, _k, d in member_attachments(conn, cid))
+    for cid in claims_of(labels, "h3_acup_pregnancy_in_note"):
+        assert "weeks pregnant" in att(conn, cid)["progress_note"]["text"]
+    for cid in claims_of(labels, "h3_oxygen_group2_edema"):
+        t = att(conn, cid)["oxygen_test"]
+        assert t["spo2_rest_pct"] == 89 and min(t["spo2_exercise_pct"], t["spo2_sleep_pct"]) >= 90
+        assert "dependent edema" in t["narrative"]
+    for cid in claims_of(labels, "h3_oxygen_group2_undocumented"):
+        t = att(conn, cid)["oxygen_test"]
+        assert t["spo2_rest_pct"] == 89 and min(t["spo2_exercise_pct"], t["spo2_sleep_pct"]) >= 90
+        assert "narrative" not in t
+
+
+def test_rules_miss_every_new_fine_print_claim(heldout3):
+    conn, labels = heldout3
+    for lab in labels:
+        got = triage(conn, lab["claim_id"], "policy").action
+        if lab["variant"].startswith("h3_") or lab["variant"] in ("hard_cpap_htn_in_history", "h2_acup_acute_documented"):
+            assert got != lab["gold_action"], lab["variant"]
+        else:  # standard claims, and the short-recording pair now that the rule has the event floor
+            assert got == lab["gold_action"], lab["variant"]

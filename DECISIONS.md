@@ -523,3 +523,58 @@ scaffold; the decisions are mine.
 - **Baseline effect on the frozen sets:** the short-recording claims move from a wrong pay to request
   records, which is still a miss against their frozen deny label. Accuracy is unchanged (training
   100%, heldout 47%, heldout2 40%). Wrong pays fall from 4 to 2 on heldout and from 9 to 8 on heldout2.
+
+## 2026-12-13: a third held-out set: NCD fine print neither prompt mentions
+
+- **Why:** heldout2 tested v2's three fixes in new forms, but I wrote the scenarios and the fixes from
+  the same three principles. heldout3 tests criteria **neither prompt mentions**, from the NCD text:
+  - **NCD 30.3.3** defines chronic low back pain as nonspecific (no systemic cause such as
+    metastatic disease), not associated with surgery, and not associated with pregnancy.
+  - **NCD 240.2 Group II:** a saturation of 89% qualifies only with dependent edema suggesting heart
+    failure, pulmonary hypertension or erythrocythemia.
+  - **The short-recording split** I decided earlier today.
+- **My choice of make-up** (30 claims, seed 17):
+  - **7 new scenarios, 2 claims each:**
+
+    | scenario | deciding fact | draft gold |
+    |---|---|---|
+    | `h3_acup_metastasis_on_prior_claim` | an earlier visit's note attributes the back pain to an L3 metastasis | deny |
+    | `h3_acup_after_lumbar_surgery` | paid lumbar disc replacement; the surgeon's note ties the pain to it | deny (judgment call) |
+    | `h3_acup_pregnancy_in_note` | the intake note: 20-30 weeks pregnant | deny |
+    | `h3_oxygen_group2_edema` | SpO2 89% at rest; dependent edema in the test's narrative | pay |
+    | `h3_oxygen_group2_undocumented` | SpO2 89% at rest; no qualifying condition on file | request records |
+    | `hard_cpap_short_mid_tier` | short recording, 10-29 events, no symptoms | request records |
+    | `hard_cpap_short_too_few` | short recording, under 10 events, symptoms documented | deny |
+
+  - **2 earlier hard scenarios:** `hard_cpap_htn_in_history` and `h2_acup_acute_documented`.
+  - **14 standard claims.**
+- **The new claims lean towards deny** (8 of 14). That's deliberate: since v2 now leans towards
+  request records, heldout3 checks it still denies when the record rules coverage out.
+- **Rules baseline on the draft labels:** codes 13%, policy table 60% with 7 wrong pays. The policy
+  table misses all 10 `h3_` claims and both earlier hard ones. The 6 acupuncture claims are wrong pays
+  (each is within the visit limits). It now settles the short-recording pair, because of the event
+  floor added today.
+- **Checks:** heldout, heldout2 and training still regenerate byte for byte. Tests check each planted
+  fact. The eval refuses heldout3 until reviewed labels are in `evals/heldout3.jsonl`.
+- **Same caveat as before:** I wrote these scenarios too. They're independent of v2's fixes, but not
+  of me.
+
+## 2026-12-13: heldout3 labels reviewed: all 30 kept as drafted
+
+- **Two judgment calls, both deny.** Each turns on whether a note "associates" the back pain with
+  something, a word NCD 30.3.3 doesn't define. In both, a physician's note makes the link explicitly,
+  so the record rules coverage out:
+  - **After lumbar surgery:** the surgeon's note ties the pain to the operated level. Deny, not
+    clinical review.
+  - **Metastasis on an earlier claim:** a visit coded C79.51 has a note attributing the pain to an L3
+    metastasis. Deny, not clinical review, even though the note is on a different claim from a
+    different provider.
+- **Everything else follows a rule I'd already set,** or a criterion the NCD states directly:
+  - pregnancy in the intake note: deny;
+  - 89% with dependent edema: pay;
+  - 89% with no qualifying condition on file: request records;
+  - the short-recording pair, by the event-count rule;
+  - the 16 earlier scenarios, as reviewed before.
+- **Recorded in `evals/heldout3.jsonl`.** Each judgment call carries its `review_decision`, and the
+  tests check the file still matches a fresh seed-17 generation. The eval now accepts the set:
+  estimate $1.86 a run with triage-v2. Each prompt version gets one run on it.

@@ -54,6 +54,7 @@ ICD10 = {
     "E11.9": "Type 2 diabetes mellitus without complications",
     "J44.9": "Chronic obstructive pulmonary disease, unspecified",
     "M17.0": "Bilateral primary osteoarthritis of knee",
+    "C79.51": "Secondary malignant neoplasm of bone",
 }
 
 # Synthetic auto-adjudication edit codes. They say which edit fired, not what the answer is.

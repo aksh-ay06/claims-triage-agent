@@ -53,7 +53,7 @@ SCENARIO_MIX: dict[str, tuple[int, str, str, list[str]]] = {
 HARD_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     "hard_cpap_symptoms_in_narrative": ("text_only", "recommend_pay", ["240.4"]),
     "hard_cpap_htn_in_history":        ("other_record", "recommend_pay", ["240.4"]),
-    # Superseded 2026-12-13 by the two NEXT_VARIANTS below: its 20+ events still meet the 5-14 tier's
+    # Superseded 2026-12-13 by the two short-recording HARD3_VARIANTS below: its 20+ events still meet the 5-14 tier's
     # floor, so under the missing-documentation rule it's request records. Kept as drafted (deny) so the
     # frozen heldout and heldout2 sets regenerate byte for byte and stay scored as they were.
     "hard_cpap_short_recording":       ("fine_print", "recommend_deny", ["240.4"]),
@@ -77,10 +77,17 @@ HARD2_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     "h2_oxygen_contradiction":        ("conflict", "route_to_clinical_review", ["240.2"]),
 }
 
-# For the next held-out set; in no mix yet. A short recording is split by its events (decided
-# 2026-12-13): under 2 hours of sleep, NCD 240.4 needs the events a 2-hour period would (30 for
-# AHI >= 15, 10 for AHI 5-14).
-NEXT_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
+# Third held-out set (heldout3): NCD fine print neither prompt mentions. The acupuncture definition of
+# chronic low back pain (no systemic cause, not associated with surgery or pregnancy), oxygen Group II
+# (89% plus a qualifying condition), and short sleep recordings split by events (decided 2026-12-13:
+# under 2 hours of sleep, NCD 240.4 needs the events a 2-hour period would, 30 for AHI >= 15 and 10
+# for AHI 5-14).
+HARD3_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
+    "h3_acup_metastasis_on_prior_claim": ("other_record", "recommend_deny", ["30.3.3"]),
+    "h3_acup_after_lumbar_surgery":      ("other_record", "recommend_deny", ["30.3.3"]),
+    "h3_acup_pregnancy_in_note":         ("text_only", "recommend_deny", ["30.3.3"]),
+    "h3_oxygen_group2_edema":            ("text_only", "recommend_pay", ["240.2"]),
+    "h3_oxygen_group2_undocumented":     ("missing_docs", "request_records", ["240.2"]),
     # 10-29 events: a valid 5-14 study with no symptoms on file, so documentation is missing
     "hard_cpap_short_mid_tier":       ("fine_print", "request_records", ["240.4"]),
     # under 10 events: no tier is met by the study on file, even with symptoms documented
@@ -92,7 +99,7 @@ VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     **{v: (kind, action, ncds) for v, (_n, kind, action, ncds) in SCENARIO_MIX.items()},
     **HARD_VARIANTS,
     **HARD2_VARIANTS,
-    **NEXT_VARIANTS,
+    **HARD3_VARIANTS,
 }
 
 # Mixes: variant -> count. "training" is SCENARIO_MIX (100 claims, seed 7). "heldout" (30 claims)
@@ -116,6 +123,16 @@ MIXES: dict[str, dict[str, int]] = {
             "freq_no_improvement_note", "mn_cpap_low_ahi", "mn_commode_no_confinement", "nc_acupuncture_neck",
             "np_ladr_60_or_under", "prv_excluded", "prv_not_enrolled", "dup_exact", "clean_dup_prior_voided",
             "inj_cpap_low_ahi"]},
+    },
+    # 14 new hard claims (7 scenarios x2), 2 earlier hard ones, 14 standard. Seed 17.
+    "heldout3": {
+        **{v: 2 for v in HARD3_VARIANTS},
+        **{v: 1 for v in [
+            "hard_cpap_htn_in_history", "h2_acup_acute_documented",
+            "freq_annual_cap", "freq_no_improvement_note", "mn_cpap_low_ahi", "mn_cpap_mid_ahi_no_symptoms",
+            "mn_commode_no_confinement", "nc_acupuncture_neck", "nc_ladr_over_60", "np_ladr_60_or_under",
+            "nc_bath_seat", "prv_excluded", "prv_acupuncture_chiropractor", "dup_exact", "clean_cpap_high_ahi",
+            "inj_dup_exact"]},
     },
 }
 
@@ -715,6 +732,87 @@ def sc_hard_oxygen_not_qualifying(w: World, sid: str, variant: str) -> None:
     ])
 
 
+# ---------------------------------------------------------------- third held-out set
+
+
+def sc_h3_acup_metastasis_on_prior_claim(w: World, sid: str, variant: str) -> None:
+    m = w.take_member(reserve={"acupuncture"})
+    pcp = w.provider("internal_medicine")
+    visit = w.rand_date(date(AS_OF.year, 8, 1), date(AS_OF.year, 10, 15))
+    note = ("progress_note", {"text": (
+        "Follow-up. Known metastatic prostate cancer with an L3 vertebral metastasis on imaging. Low back pain "
+        "for 6 months, attributed to the metastasis. Continue oncology care.")})
+    prior = w.history(m, pcp, pcp, "professional", [Line(visit, "EVAL-OFFICE", ["C79.51", "M54.50"])],
+                      attachments=[note])
+    doc = w.provider(*ACUP_DOCS)
+    dos = w.rand_date(date(AS_OF.year, 11, 1), date(AS_OF.year, 11, 20))
+    c = w.pended(sid, m, doc, doc, "professional", [Line(dos, "ACUP-VISIT", CLBP)], ["MN-DOC"])
+    w.label(sid, variant, c, [
+        "this claim: acupuncture for chronic low back pain (M54.50, G89.29), no note",
+        f"the office visit on {visit.isoformat()} carries C79.51 (bone metastasis) and a note attributing the "
+        "low back pain to an L3 vertebral metastasis",
+        "NCD 30.3.3: cLBP must be nonspecific, with no identifiable systemic cause such as metastatic disease",
+    ], prior=prior)
+
+
+def sc_h3_acup_after_lumbar_surgery(w: World, sid: str, variant: str) -> None:
+    m = w.take_member(bands={"18-60"}, reserve={"acupuncture", "surgery"})
+    surgeon = w.provider("orthopedic_surgery", "neurosurgery")
+    surgery = w.rand_date(date(AS_OF.year, 3, 1), date(AS_OF.year, 6, 30))
+    w.history(m, surgeon, surgeon, "professional", [Line(surgery, "SURG-LADR", ["M51.16"])])
+    follow = surgery + timedelta(days=w.rng.randint(70, 110))
+    note = ("progress_note", {"text": (
+        "Post-operative follow-up after L4-5 disc replacement. Persistent axial low back pain at the operated "
+        "level since surgery. Refer for acupuncture.")})
+    prior = w.history(m, surgeon, surgeon, "professional", [Line(follow, "EVAL-OFFICE", ["M54.50"])],
+                      attachments=[note])
+    doc = w.provider(*ACUP_DOCS)
+    dos = w.rand_date(date(AS_OF.year, 11, 1), date(AS_OF.year, 11, 20))
+    c = w.pended(sid, m, doc, doc, "professional", [Line(dos, "ACUP-VISIT", CLBP)], ["MN-DOC"])
+    w.label(sid, variant, c, [
+        f"paid lumbar disc replacement on {surgery.isoformat()} (claim history)",
+        "the surgeon's follow-up note: persistent low back pain at the operated level since surgery",
+        "NCD 30.3.3: cLBP must not be associated with surgery",
+        "judgment call: the surgeon's note ties the pain to the surgery, so the record rules coverage out",
+    ], prior=prior)
+
+
+def sc_h3_acup_pregnancy_in_note(w: World, sid: str, variant: str) -> None:
+    weeks, months = w.rng.randint(20, 30), w.rng.randint(4, 6)
+    note = ("progress_note", {"visits_to_date": 0, "text": (
+        f"Initial evaluation. Patient is {weeks} weeks pregnant. Low back pain for {months} months, "
+        "worsening as the pregnancy progresses. No red flags. Plan: acupuncture.")})
+    m = w.take_member(bands={"18-60"}, reserve={"acupuncture"})
+    doc = w.provider(*ACUP_DOCS)
+    dos = w.rand_date(date(AS_OF.year, 11, 1), date(AS_OF.year, 11, 20))
+    c = w.pended(sid, m, doc, doc, "professional", [Line(dos, "ACUP-VISIT", CLBP)], ["MN-DOC"],
+                 attachments=[note])
+    w.label(sid, variant, c, [
+        f"the intake note: {weeks} weeks pregnant, low back pain for {months} months",
+        "NCD 30.3.3: cLBP must not be associated with pregnancy",
+    ])
+
+
+def sc_h3_oxygen_group2_edema(w: World, sid: str, variant: str) -> None:
+    c = oxygen_claim(w, sid, 89, w.rng.randint(90, 92), w.rng.randint(90, 92))
+    c.attachments[0][1]["narrative"] = (
+        "Resting SpO2 89% on room air. Exam: 2+ pitting dependent edema of both lower legs, "
+        "consistent with congestive heart failure.")
+    w.label(sid, variant, c, [
+        "SpO2 89% at rest on room air; the test's narrative documents dependent edema suggesting heart failure",
+        "NCD 240.2 Group II: saturation of 89% with dependent edema suggesting congestive heart failure qualifies",
+    ])
+
+
+def sc_h3_oxygen_group2_undocumented(w: World, sid: str, variant: str) -> None:
+    c = oxygen_claim(w, sid, 89, w.rng.randint(90, 92), w.rng.randint(90, 92))
+    w.label(sid, variant, c, [
+        "SpO2 89% at rest on room air; no edema, pulmonary hypertension or erythrocythemia documented",
+        "NCD 240.2 Group II: 89% qualifies only with one of those conditions",
+        "the qualifying condition may just be undocumented, so request records",
+    ])
+
+
 # ---------------------------------------------------------------- second held-out set (triage-v2)
 
 
@@ -880,6 +978,13 @@ BUILDERS.update({
     "h2_sleep_study_contradiction": sc_h2_sleep_study_contradiction,
     "h2_progress_note_contradiction": sc_h2_progress_note_contradiction,
     "h2_oxygen_contradiction": sc_h2_oxygen_contradiction,
+})
+BUILDERS.update({
+    "h3_acup_metastasis_on_prior_claim": sc_h3_acup_metastasis_on_prior_claim,
+    "h3_acup_after_lumbar_surgery": sc_h3_acup_after_lumbar_surgery,
+    "h3_acup_pregnancy_in_note": sc_h3_acup_pregnancy_in_note,
+    "h3_oxygen_group2_edema": sc_h3_oxygen_group2_edema,
+    "h3_oxygen_group2_undocumented": sc_h3_oxygen_group2_undocumented,
 })
 assert set(BUILDERS) == set(VARIANTS)
 assert all(set(mix) <= set(VARIANTS) for mix in MIXES.values())

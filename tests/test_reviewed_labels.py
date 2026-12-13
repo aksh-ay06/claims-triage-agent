@@ -15,7 +15,8 @@ REVIEW_FIELDS = {"label_status", "review_decision"}
 
 @pytest.mark.parametrize("reviewed,seed,mix", [("evals/scenarios.jsonl", 7, "training"),
                                                ("evals/heldout.jsonl", 11, "heldout"),
-                                               ("evals/heldout2.jsonl", 13, "heldout2")])
+                                               ("evals/heldout2.jsonl", 13, "heldout2"),
+                                               ("evals/heldout3.jsonl", 17, "heldout3")])
 def test_reviewed_labels_match_a_fresh_generation(reviewed, seed, mix, tmp_path):
     generate(seed, tmp_path / "c.sqlite", tmp_path / "l.jsonl", mix=mix)
     fresh = load_labels(tmp_path / "l.jsonl")
@@ -33,7 +34,9 @@ def test_heldout_guard_accepts_the_reviewed_file():
 def test_every_judgment_call_records_its_decision():
     calls = {"mn_cpap_mid_ahi_no_symptoms", "freq_no_improvement_note", "mn_commode_no_confinement", "prv_excluded",
              "hard_cpap_htn_in_history", "hard_walker_contradiction", "hard_cpap_short_recording",
-             "h2_oxygen_rest_missing", "h2_acup_chronicity_undocumented", "h2_oxygen_contradiction"}
-    for f in ("evals/scenarios.jsonl", "evals/heldout.jsonl", "evals/heldout2.jsonl"):
+             "h2_oxygen_rest_missing", "h2_acup_chronicity_undocumented", "h2_oxygen_contradiction",
+             "h3_acup_after_lumbar_surgery", "h3_acup_metastasis_on_prior_claim", "h3_oxygen_group2_undocumented",
+             "hard_cpap_short_mid_tier", "hard_cpap_short_too_few"}
+    for f in ("evals/scenarios.jsonl", "evals/heldout.jsonl", "evals/heldout2.jsonl", "evals/heldout3.jsonl"):
         for r in map(json.loads, (ROOT / f).read_text(encoding="utf-8").splitlines()):
             assert ("review_decision" in r) == (r["variant"] in calls), r["claim_id"]

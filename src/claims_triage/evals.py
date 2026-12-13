@@ -43,6 +43,9 @@ SETS = {
     # Fresh held-out set for scoring triage-v2: new hard scenarios neither prompt was written from.
     "heldout2": (Path("data/claims-heldout2-seed13.sqlite"), Path("evals/heldout2.jsonl"),
                  Path("evals/drafts/labels-heldout2-seed13.jsonl")),
+    # NCD fine print neither prompt mentions, and the short-recording split (2026-12-13).
+    "heldout3": (Path("data/claims-heldout3-seed17.sqlite"), Path("evals/heldout3.jsonl"),
+                 Path("evals/drafts/labels-heldout3-seed17.jsonl")),
 }
 
 
@@ -213,7 +216,8 @@ def required_tools(label: dict) -> set[str]:
     v = label["variant"]
     need = {"get_claim"}
     if v.startswith(("freq_", "dup_", "inj_dup", "clean_dup", "clean_freq", "hard_acup", "hard_cpap_htn",
-                     "h2_oxygen_test_on_prior", "h2_acup_note_on_prior", "h2_progress_note")):
+                     "h2_oxygen_test_on_prior", "h2_acup_note_on_prior", "h2_progress_note",
+                     "h3_acup_metastasis", "h3_acup_after_lumbar")):
         need.add("get_claim_history")
     if v.startswith("prv_"):
         need.add("get_provider")
@@ -280,7 +284,7 @@ def summarize(labels: list[dict], done: dict[str, dict], conn: sqlite3.Connectio
     costs = [r["cost_usd"] for r in recs if r["action"] != "error"]
     lats = [r["latency_ms"] / 1000 for r in recs if r.get("latency_ms")]
     with_gold_ncd = [r for r in recs if r["gold_ncds"] and r["gold"] in ("recommend_pay", "recommend_deny")]
-    hard = [r for r in recs if r["variant"].startswith(("hard_", "h2_"))]
+    hard = [r for r in recs if r["variant"].startswith(("hard_", "h2_", "h3_"))]
     return {
         "config": config,
         "n": len(ran),

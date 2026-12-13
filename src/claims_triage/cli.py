@@ -16,10 +16,10 @@ def build_parser() -> argparse.ArgumentParser:
     data = sub.add_parser("data", help="synthetic data")
     data_sub = data.add_subparsers(dest="data_cmd", required=True)
     gen = data_sub.add_parser("generate", help="generate the synthetic SQLite store")
-    gen.add_argument("--set", dest="mix", choices=["training", "heldout", "heldout2"], default="training",
+    gen.add_argument("--set", dest="mix", choices=["training", "heldout", "heldout2", "heldout3"], default="training",
                      help="training: 100 pended claims (seed 7); heldout: 30, including claims rules can't settle "
-                          "(seed 11); heldout2: 30 more, for scoring triage-v2 (seed 13)")
-    gen.add_argument("--seed", type=int, help="default: 7 for training, 11 for heldout, 13 for heldout2")
+                          "(seed 11); heldout2: 30 more, for scoring triage-v2 (seed 13); heldout3: 30 more (seed 17)")
+    gen.add_argument("--seed", type=int, help="default: 7 for training, 11 for heldout, 13 for heldout2, 17 for heldout3")
     gen.add_argument("--claims", type=int, default=400, help="total claims, pended scenarios included")
     gen.add_argument("--db", type=Path, help="default: data/claims-seed<seed>.sqlite")
     gen.add_argument("--labels", type=Path, help="default: evals/drafts/labels-seed<seed>.jsonl")
@@ -59,7 +59,8 @@ def build_parser() -> argparse.ArgumentParser:
     bl.add_argument("--errors", type=int, default=10, help="how many misses to print per tier")
 
     ev = sub.add_parser("eval", help="run the agent over labelled claims and score it next to the rules (paid)")
-    ev.add_argument("--set", dest="eval_set", choices=["training", "heldout", "heldout2"], default="training")
+    ev.add_argument("--set", dest="eval_set", choices=["training", "heldout", "heldout2", "heldout3"],
+                    default="training")
     ev.add_argument("--labels", type=Path, help="default: evals/scenarios.jsonl (reviewed) or the drafts; "
                                                  "held-out: evals/heldout.jsonl, reviewed only")
     ev.add_argument("--db", type=Path, help="default: the set's claims store")
@@ -399,7 +400,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd == "data" and args.data_cmd == "generate":
         from .data.generate import generate
 
-        seed = args.seed if args.seed is not None else {"training": 7, "heldout": 11, "heldout2": 13}[args.mix]
+        seed = args.seed if args.seed is not None else {"training": 7, "heldout": 11, "heldout2": 13, "heldout3": 17}[args.mix]
         tag = f"seed{seed}" if args.mix == "training" else f"{args.mix}-seed{seed}"
         db = args.db or Path(f"data/claims-{tag}.sqlite")
         labels = args.labels or Path(f"evals/drafts/labels-{tag}.jsonl")
