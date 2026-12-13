@@ -392,3 +392,43 @@ scaffold; the decisions are mine.
   heldout2 for a side-by-side comparison (about $2 each). A repeat of the same version is refused.
 - **And never a prompt on the set it was written from:** v2 is refused on the first held-out set,
   because its fixes come from those misses (`WRITTEN_FROM` in `evals.py`).
+
+## 2026-12-13: triage-v2 vs v1 on heldout2 (each run once): v2 97%, v1 67%
+
+- **Runs:** v1 and then v2 on the reviewed heldout2 labels (Opus 5.5, effort medium). Results are in
+  `evals/results/2026-12-13-heldout2-triage-v{1,2}-claude-opus-5-5-medium/`.
+
+  | | accuracy | wrong pay | wrong deny | clean not paid | hard claims |
+  |---|---|---|---|---|---|
+  | **triage-v2** | **97% (29/30)** | 0 | **0** | 0% | **17/18** |
+  | triage-v1 | 67% (20/30) | 0 | 4 | 29% | 8/18 |
+  | rules: policy table | 40% (12/30) | 9 | 0 | 57% | 0/16 new |
+  | rules: codes | 23% (7/30) | 0 | 0 | 86% | - |
+
+  "Hard claims" are the 16 new ones plus the 2 earlier hard scenarios in the set.
+
+  - **By principle, v1 → v2:** contradictions 0/6 → 6/6; missing documentation 2/4 → 4/4;
+    criterion in another record 2/4 → 4/4.
+  - **Other checks:** both versions called every required tool and cited the gold NCD 13/13, with no
+    unknown references and no integrity violations. Cost was the same ($1.84 vs $1.88; $0.06 a
+    claim). v2 takes a few more steps (3.5 vs 3.2).
+- **v1's misses show the same three failures in new forms:**
+  - It denied when the resting oxygen reading was missing.
+  - It didn't open the earlier office visit's oximetry and asked for records.
+  - It never routed a contradiction: it asked for records three times and denied twice.
+- **v2's one miss is an over-correction check,** CLM-000330 (short sleep recording): gold deny, v2
+  requested records. Its reasoning holds up. The recording rules out the AHI ≥15 path, but its
+  21 events still meet the 5-14 path's minimum, and that path needs symptoms, which aren't documented.
+  Under my own missing-documentation rule, that's arguably request records. So the miss shows two of
+  my label decisions pulling against each other: "short study, deny" and "missing documentation,
+  records". I'm not changing the label after the run. If it changes, it changes for the next set.
+  v1 denied it.
+- **What it means and doesn't:** the three fixes generalise to forms neither prompt was written
+  from, and v2 didn't start paying or denying wrongly in exchange. That's still 30 claims (2 per new
+  scenario), so the margin is rough. The scenario types and the prompt fixes also came from the same
+  three principles, and I wrote both. An independent set (other NCDs, someone else's scenarios)
+  would be a stronger test.
+- **Default prompt: I made triage-v2 the default** (2026-12-13) for `triage run` and `triage eval`.
+  v1 stays available with `--prompt triage-v1`. The guard still refuses v2 on the first held-out
+  set, so the default `triage eval --set heldout` is now refused; that's intended. The first
+  training eval (19/20) was run with v1 and hasn't been repeated with v2.

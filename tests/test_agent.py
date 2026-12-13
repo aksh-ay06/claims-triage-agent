@@ -268,3 +268,8 @@ def test_v2_differs_from_v1_only_by_the_three_fixes():
                        "example when no NCD decides the question and the local contractor's policy applies."]  # fix 3
     for added in ("without a service filter", "is missing documentation, not evidence", "don't pick a side"):
         assert added in v2 and added not in v1
+
+
+def test_v2_is_the_default_prompt():
+    from claims_triage.agent import PROMPT_VERSION
+    assert PROMPT_VERSION == "triage-v2"

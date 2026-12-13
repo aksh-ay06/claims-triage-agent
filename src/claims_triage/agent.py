@@ -32,7 +32,7 @@ from .tools import base, claims, policy, provider
 from .tools.propose import check_proposal
 
 ROOT = Path(__file__).resolve().parents[2]
-PROMPT_VERSION = "triage-v1"  # the default; triage-v2 is chosen with --prompt or TRIAGE_PROMPT
+PROMPT_VERSION = "triage-v2"  # the default since 2026-12-13 (heldout2: v2 97%, v1 67%); v1 via --prompt
 PROMPT_VERSIONS = ("triage-v1", "triage-v2")
 
 

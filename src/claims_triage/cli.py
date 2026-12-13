@@ -49,7 +49,7 @@ def build_parser() -> argparse.ArgumentParser:
                      help="confirm the paid run: Claude agent turns plus any lookup_coverage calls (capped at $0.60)")
     run.add_argument("--db", type=Path, help="default: $TRIAGE_DB or data/claims-seed7.sqlite")
     run.add_argument("--queue", type=Path, help="default: $TRIAGE_QUEUE or data/approvals.sqlite")
-    run.add_argument("--prompt", choices=["triage-v1", "triage-v2"], help="default: $TRIAGE_PROMPT or triage-v1")
+    run.add_argument("--prompt", choices=["triage-v1", "triage-v2"], help="default: $TRIAGE_PROMPT or triage-v2")
 
     bl = sub.add_parser("baseline", help="rules-only triage of the labelled claims, scored (free, no LLM)")
     bl.add_argument("--tier", choices=["codes", "policy", "both"], default="both")
@@ -68,7 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--budget", type=float, help="stop once this much is spent (USD); default: twice the estimate")
     ev.add_argument("--resume", type=Path, help="continue an interrupted run in this results folder")
     ev.add_argument("--paid", action="store_true", help="confirm the paid run; without it, only the estimate prints")
-    ev.add_argument("--prompt", choices=["triage-v1", "triage-v2"], help="default: $TRIAGE_PROMPT or triage-v1")
+    ev.add_argument("--prompt", choices=["triage-v1", "triage-v2"], help="default: $TRIAGE_PROMPT or triage-v2")
 
     appr = sub.add_parser("approvals", help="review proposals; approve executes (a person's step, not the agent's)")
     appr.add_argument("--queue", type=Path, help="default: $TRIAGE_QUEUE or data/approvals.sqlite")
