@@ -166,3 +166,26 @@ def test_estimate_uses_the_run_log(tmp_path):
     e = estimate(10, "m", 0.6, log)
     assert e["per_claim_usd"] == pytest.approx(0.06) and e["expected_usd"] == pytest.approx(0.6)
     assert e["worst_case_usd"] == 6.0
+
+
+def test_unnecessary_calls_count_repeats_and_failures_but_not_the_unopened_check():
+    from claims_triage.evals import summarize_unnecessary, unnecessary_calls
+
+    def call(name, input, error=None):
+        return {"name": name, "input": input, "is_error": error is not None, "error": error}
+
+    calls = [
+        call("get_claim", {"claim_id": "CLM-000001"}),
+        call("get_claim_history", {"member_id": "MBR-00001"}),
+        call("get_claim", {"claim_id": "CLM-000001"}),                       # repeat
+        call("get_claim", {"claim_id": "CLM-000002"}),                       # a different claim: fine
+        call("get_provider", {"npi": "123"}, error="invalid npi '123'"),     # failed
+        call("propose_action", {"action": "request_records"},
+             error="Not queued yet. Before you propose request_records: ..."),  # the loop's own check
+        call("propose_action", {"action": "request_records"}),               # retry after the check: fine
+    ]
+    u = unnecessary_calls(calls)
+    assert u["repeats"] == ["get_claim"] and len(u["failed"]) == 1 and u["count"] == 2
+    assert unnecessary_calls(calls[:2])["count"] == 0
+    s = summarize_unnecessary({"CLM-000001": u, "CLM-000002": unnecessary_calls(calls[:2]), "CLM-000003": None})
+    assert s["total"] == 2 and list(s["claims"]) == ["CLM-000001"] and s["measured_claims"] == 2

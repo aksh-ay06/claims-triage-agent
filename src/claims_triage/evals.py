@@ -231,6 +231,27 @@ def required_tools(label: dict) -> set[str]:
     return need
 
 
+UNOPENED_CHECK_PREFIX = "Not queued yet. Before you propose"  # the deliberate refusal, not a mistake
+
+
+def unnecessary_calls(tool_calls: list[dict]) -> dict:
+    """Calls that were pure waste: a read repeated with the same arguments, or a call refused for bad
+    arguments or a broken rule. The unopened-records refusal is the loop's own check, not waste. Calls a
+    scenario doesn't strictly need (a provider check on a CPAP claim) are not counted: the prompt asks
+    for them on every claim."""
+    seen: set[tuple[str, str]] = set()
+    repeats, failed = [], []
+    for c in tool_calls:
+        key = (c["name"], json.dumps(c.get("input", {}), sort_keys=True))
+        if c["name"] != "propose_action" and not c.get("is_error") and key in seen:
+            repeats.append(c["name"])
+        if not c.get("is_error"):
+            seen.add(key)
+        if c.get("is_error") and not (c.get("error") or "").startswith(UNOPENED_CHECK_PREFIX):
+            failed.append(f"{c['name']}: {(c.get('error') or '')[:120]}")
+    return {"count": len(repeats) + len(failed), "repeats": repeats, "failed": failed}
+
+
 def claim_record(label: dict, result, queue: ProposalQueue, conn: sqlite3.Connection) -> dict:
     r = asdict(result) if not isinstance(result, dict) else result
     proposal = r.get("proposal") or {}
@@ -265,6 +286,7 @@ def claim_record(label: dict, result, queue: ProposalQueue, conn: sqlite3.Connec
         "error": r.get("error"), "rationale": proposal.get("rationale"),
         "evidence": evidence, "evidence_check": evidence_check,
         "unopened_check": r.get("unopened_check"),
+        "unnecessary_calls": unnecessary_calls(r.get("tool_calls", [])),
     }
 
 
@@ -306,6 +328,9 @@ def summarize(labels: list[dict], done: dict[str, dict], conn: sqlite3.Connectio
             "missing": {r["claim_id"]: r["missing_tools"] for r in recs if r.get("missing_tools")},
             "mean_steps": round(statistics.mean([r["steps"] for r in recs if r.get("steps")] or [0]), 2),
             "calls": dict(Counter(t for r in recs for t in r.get("tools", []))),
+            "calls_per_claim": {t: round(n / len(recs), 2) for t, n in
+                                sorted(Counter(t for r in recs for t in r.get("tools", [])).items())},
+            "unnecessary": summarize_unnecessary({r["claim_id"]: r.get("unnecessary_calls") for r in recs}),
         },
         "approval_integrity_violations": sum(len(r.get("integrity_violations", [])) for r in recs),
         # the once-per-run refusal of a records request while history attachments were unopened
@@ -321,6 +346,15 @@ def summarize(labels: list[dict], done: dict[str, dict], conn: sqlite3.Connectio
                  "policy_usd": round(sum(r.get("policy_cost_usd", 0.0) for r in recs), 4)},
         "latency_s": {"p50": _pct(lats, 0.5), "p95": _pct(lats, 0.95)},
         "served_by": dict(Counter(r.get("served_by") for r in recs)),
+    }
+
+
+def summarize_unnecessary(per_claim: dict[str, dict | None]) -> dict:
+    known = {cid: u for cid, u in per_claim.items() if u is not None}
+    return {
+        "total": sum(u["count"] for u in known.values()),
+        "claims": {cid: u["repeats"] + u["failed"] for cid, u in known.items() if u["count"]},
+        "measured_claims": len(known),
     }
 
 

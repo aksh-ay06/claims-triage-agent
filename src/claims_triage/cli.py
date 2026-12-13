@@ -78,6 +78,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help="where the proposals are, for runs recorded before evidence was saved with them")
     ce.add_argument("--all", action="store_true", help="print every mismatch and loose ref")
 
+    tu = sub.add_parser("tool-use", help="tool calls per claim and unnecessary calls for eval runs (free)")
+    tu.add_argument("results", type=Path, nargs="+", help="eval results folders")
+    tu.add_argument("--runs-log", type=Path, default=Path("logs/runs.jsonl"),
+                    help="where the tool calls are, for runs recorded before the metric existed")
+
     appr = sub.add_parser("approvals", help="review proposals; approve executes (a person's step, not the agent's)")
     appr.add_argument("--queue", type=Path, help="default: $TRIAGE_QUEUE or data/approvals.sqlite")
     appr.add_argument("--db", type=Path, help="claims store the executor writes; default: $TRIAGE_DB or data/claims-seed7.sqlite")
@@ -203,7 +208,14 @@ def print_summary(s: dict) -> None:
     if s.get("rules_hard_accuracy"):
         print(f"rules-hard claims, agent: {s['rules_hard_accuracy']}")
     print(f"by kind: {s['by_kind']}")
-    print(f"tool use: all required tools {s['tool_use']['all_required_tools']}, mean steps {s['tool_use']['mean_steps']}")
+    tu = s["tool_use"]
+    print(f"tool use: all required tools {tu['all_required_tools']}, mean steps {tu['mean_steps']}")
+    if "calls_per_claim" in tu:
+        print(f"  calls per claim: {tu['calls_per_claim']}")
+    un = tu.get("unnecessary")
+    if un:
+        print(f"  unnecessary calls (repeats, failed calls): {un['total']} in {len(un['claims'])} claims"
+              + (f" {un['claims']}" if un["claims"] else ""))
     print(f"grounding: gold NCD cited {s['grounding']['gold_ncd_cited']}; "
           f"unknown refs in {len(s['grounding']['claims_with_unknown_refs'])} claims")
     ef = s["grounding"].get("evidence_facts")
@@ -259,6 +271,36 @@ def check_evidence_cmd(args) -> int:
             print(f"            missing {i['missing']} elsewhere {i['elsewhere']} {i['contradictions']}")
         worst = max(worst, 1 if s["mismatch"] else 0)
     return worst
+
+
+def tool_use_cmd(args) -> int:
+    from collections import Counter
+
+    from .evals import summarize_unnecessary, unnecessary_calls
+
+    logs: dict[str, dict] = {}
+    if args.runs_log.exists():
+        for line in args.runs_log.read_text(encoding="utf-8").splitlines():
+            r = json.loads(line)
+            logs[r["run_id"]] = r
+    for folder in args.results:
+        per_claim, calls, n, missing = {}, Counter(), 0, 0
+        for line in (folder / "claims.jsonl").read_text(encoding="utf-8").splitlines():
+            rec = json.loads(line)
+            run = logs.get(rec.get("run_id"))
+            if run is None:
+                missing += 1
+                continue
+            n += 1
+            calls.update(c["name"] for c in run["tool_calls"])
+            per_claim[rec["claim_id"]] = unnecessary_calls(run["tool_calls"])
+        s = summarize_unnecessary(per_claim)
+        per = {t: round(k / n, 2) for t, k in sorted(calls.items())} if n else {}
+        print(f"{folder.name}: {n} claims; unnecessary calls {s['total']}"
+              + (f" {s['claims']}" if s["claims"] else "")
+              + (f"; {missing} runs not in {args.runs_log}" if missing else ""))
+        print(f"  calls per claim: {per}")
+    return 0
 
 
 def approvals(args) -> int:
@@ -417,6 +459,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(show(args))
     if args.cmd == "eval":
         sys.exit(run_eval_cmd(args))
+    if args.cmd == "tool-use":
+        sys.exit(tool_use_cmd(args))
     if args.cmd == "check-evidence":
         sys.exit(check_evidence_cmd(args))
     if args.cmd == "baseline":

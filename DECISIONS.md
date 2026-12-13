@@ -801,3 +801,27 @@ scaffold; the decisions are mine.
   3.11 and 3.12. Both gave 139 passed and 2 skipped (the two Project 1 modules).
 - **Fixed along the way:** the README said `uv sync` and then `pytest`. The agent tests import the SDK,
   which only comes with the `llm` extra, so it now says `uv sync --extra llm`.
+
+## 2026-12-13: the unnecessary-tool-calls metric: 0 in every run so far
+
+- **What counts:** pure waste only.
+  - **Repeats:** a read tool called again with the same arguments.
+  - **Failed calls:** calls refused for bad arguments or a broken rule, such as citing an NCD that
+    wasn't retrieved.
+
+  The unopened-records refusal is the loop's own check, so it doesn't count, and neither does the
+  retry after it.
+- **What doesn't count:** calls a scenario doesn't strictly need, such as a provider check on a CPAP
+  claim. The prompt asks for a provider check on every claim, so counting it would measure the prompt,
+  not waste. Those show instead in **calls per claim, by tool**, including the paid `lookup_coverage`.
+- **Where it shows:** each eval claim record (`unnecessary_calls`), the summary (`tool_use.unnecessary`
+  and `tool_use.calls_per_claim`), and `triage tool-use`, which backfills earlier runs from the run log.
+- **Result on all nine runs:** 0 unnecessary calls, out of 1,268 calls. Typical per claim:
+  - get_claim 1.0-1.4 and get_provider 1.0-1.2, since the ordering physician is checked too;
+  - get_claim_history 0.75-0.97 and search_policy 0.85-1.0;
+  - lookup_coverage under 0.05, used 5 times in all, so it almost never pays for a second Claude call.
+
+  v2 on heldout4 opens the most claims (get_claim 1.37), which fits opening related notes.
+- **Limit:** this metric is strict. A call can be unneeded without being a repeat or a failure, for
+  example a history fetch that changes nothing. Judging that would need per-scenario rules, and I
+  haven't written them.
