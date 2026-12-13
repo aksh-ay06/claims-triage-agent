@@ -1,6 +1,6 @@
 # Project Plan: Claims Exception Triage Agent
 
-Status: **plan approved 2026-12-06; data generator, read tools, agent loop and approvals (review, executor, audit trail) built; one live smoke run. Next: label review, then the eval.** Started 2026-12-06.
+Status: **plan approved 2026-12-06; data generator, read tools, agent loop, approvals and the rules baseline built; one live smoke run. Next: label review, then the eval.** Started 2026-12-06.
 
 Project 2 of the portfolio. Project 1,
 [coverage-policy-assistant](https://github.com/aksh-ay06/coverage-policy-assistant), answers
@@ -160,8 +160,21 @@ The 20 variants and their counts are `SCENARIO_MIX` in `src/claims_triage/data/g
 - **Held-out scenarios (~30):** drafted with a different seed, labels reviewed and committed
   before the first run, run once with the default config. Nothing changes because of it, same
   rule as Project 1.
+  Built (2026-12-13, `triage data generate --set heldout`, seed 11): 30 pended claims. 14 are one
+  each of the training variants. 16 are 8 rules-hard variants (2 each) that are not in the
+  training mix: the deciding fact is in free text (symptoms in a sleep-study narrative,
+  confinement in an order, improvement in a progress note's text), in another claim
+  (hypertension on paid office visits), in an NCD's fine print (AHI from under 2 hours of sleep),
+  in records that contradict each other (a walker assessment), or under an NCD the training set
+  never uses (240.2, home oxygen). Labels are drafts in `evals/drafts/labels-heldout-seed11.jsonl`.
 - **Baseline:** a rules-only triage (if-then rules on the exception codes and the records, no
   LLM). The agent has to beat it on action accuracy or it isn't worth its cost.
+  Built (2026-12-13, `triage baseline`) in two tiers. On the 100 draft-labelled claims:
+  **codes** (structured edits only, no policy) 35%, with no wrong pay or deny and 75% of clean
+  claims not paid; **policy** (plus a hand-coded table for the 4 NCDs) 100%. The second number
+  means the training data has nothing a hand-coded table can't handle (see DECISIONS.md).
+  On the held-out drafts: codes 13%, policy 47% (all 14 standard claims, none of the 16 hard
+  ones, and 4 wrong pays: the short sleep recording and the contradictory walker assessment).
 
 Metrics:
 

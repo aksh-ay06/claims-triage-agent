@@ -16,7 +16,9 @@ def build_parser() -> argparse.ArgumentParser:
     data = sub.add_parser("data", help="synthetic data")
     data_sub = data.add_subparsers(dest="data_cmd", required=True)
     gen = data_sub.add_parser("generate", help="generate the synthetic SQLite store")
-    gen.add_argument("--seed", type=int, default=7)
+    gen.add_argument("--set", dest="mix", choices=["training", "heldout"], default="training",
+                     help="training: 100 pended claims (seed 7); heldout: 30, including claims rules can't settle (seed 11)")
+    gen.add_argument("--seed", type=int, help="default: 7 for training, 11 for heldout")
     gen.add_argument("--claims", type=int, default=400, help="total claims, pended scenarios included")
     gen.add_argument("--db", type=Path, help="default: data/claims-seed<seed>.sqlite")
     gen.add_argument("--labels", type=Path, help="default: evals/drafts/labels-seed<seed>.jsonl")
@@ -47,6 +49,13 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--db", type=Path, help="default: $TRIAGE_DB or data/claims-seed7.sqlite")
     run.add_argument("--queue", type=Path, help="default: $TRIAGE_QUEUE or data/approvals.sqlite")
 
+    bl = sub.add_parser("baseline", help="rules-only triage of the labelled claims, scored (free, no LLM)")
+    bl.add_argument("--tier", choices=["codes", "policy", "both"], default="both")
+    bl.add_argument("--labels", type=Path, default=Path("evals/drafts/labels-seed7.jsonl"))
+    bl.add_argument("--db", type=Path, help="default: $TRIAGE_DB or data/claims-seed7.sqlite")
+    bl.add_argument("--out", type=Path, help="write the decisions and scores as JSON")
+    bl.add_argument("--errors", type=int, default=10, help="how many misses to print per tier")
+
     appr = sub.add_parser("approvals", help="review proposals; approve executes (a person's step, not the agent's)")
     appr.add_argument("--queue", type=Path, help="default: $TRIAGE_QUEUE or data/approvals.sqlite")
     appr.add_argument("--db", type=Path, help="claims store the executor writes; default: $TRIAGE_DB or data/claims-seed7.sqlite")
@@ -72,6 +81,40 @@ def build_parser() -> argparse.ArgumentParser:
     lg.add_argument("--claim")
     lg.add_argument("--proposal")
     return p
+
+
+def baseline(args) -> int:
+    from .baseline import triage_all
+    from .scoring import load_labels, score
+    from .tools.base import open_store
+
+    labels = load_labels(args.labels)
+    conn = open_store(args.db)
+    tiers = ["codes", "policy"] if args.tier == "both" else [args.tier]
+    out = {"labels": str(args.labels), "label_status": sorted({lab.get("label_status", "?") for lab in labels}),
+           "tiers": {}}
+    try:
+        for tier in tiers:
+            decisions = triage_all(conn, [lab["claim_id"] for lab in labels], tier)
+            s = score(decisions, labels)
+            out["tiers"][tier] = {"score": s, "decisions": decisions}
+            rules = {d["claim_id"]: d["rule"] for d in decisions}
+            print(f"{tier:<7} accuracy {s['action_accuracy']:.0%} ({s['correct']}/{s['n']})  wrong pay {s['wrong_pay']}  "
+                  f"wrong deny {s['wrong_deny']}  over-escalation {s['over_escalation']:.0%}")
+            for e in s["errors"][:args.errors]:
+                print(f"    miss {e['claim_id']} {e['variant']:<30} gold {e['gold']:<25} got {e['got']:<25} "
+                      f"rule {rules[e['claim_id']]}")
+            if len(s["errors"]) > args.errors:
+                print(f"    ... {len(s['errors']) - args.errors} more")
+    finally:
+        conn.close()
+    if any(st.startswith("draft") for st in out["label_status"]):
+        print("note: scored against draft labels, not reviewed ones")
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(out, indent=2), encoding="utf-8")
+        print(f"wrote {args.out}")
+    return 0
 
 
 def approvals(args) -> int:
@@ -214,9 +257,11 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd == "data" and args.data_cmd == "generate":
         from .data.generate import generate
 
-        db = args.db or Path(f"data/claims-seed{args.seed}.sqlite")
-        labels = args.labels or Path(f"evals/drafts/labels-seed{args.seed}.jsonl")
-        summary = generate(args.seed, db, labels, n_claims=args.claims)
+        seed = args.seed if args.seed is not None else (7 if args.mix == "training" else 11)
+        tag = f"seed{seed}" if args.mix == "training" else f"heldout-seed{seed}"
+        db = args.db or Path(f"data/claims-{tag}.sqlite")
+        labels = args.labels or Path(f"evals/drafts/labels-{tag}.jsonl")
+        summary = generate(seed, db, labels, n_claims=args.claims, mix=args.mix)
         print(f"wrote {db} and {labels} (draft labels: review before any eval run)")
         print(json.dumps(summary, indent=2))
         return
@@ -224,6 +269,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(run_triage(args))
     if args.cmd == "show":
         sys.exit(show(args))
+    if args.cmd == "baseline":
+        sys.exit(baseline(args))
     if args.cmd == "approvals":
         sys.exit(approvals(args))
 

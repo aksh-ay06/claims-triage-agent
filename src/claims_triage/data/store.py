@@ -74,7 +74,7 @@ CREATE TABLE claim_lines (
 CREATE TABLE attachments (
     attachment_id TEXT PRIMARY KEY,
     claim_id      TEXT NOT NULL REFERENCES claims,
-    kind          TEXT NOT NULL,         -- sleep_study | progress_note | physician_order | mobility_assessment
+    kind          TEXT NOT NULL,         -- sleep_study | progress_note | physician_order | mobility_assessment | oxygen_test
     data          TEXT NOT NULL          -- JSON
 );
 CREATE INDEX idx_claims_member ON claims(member_id);

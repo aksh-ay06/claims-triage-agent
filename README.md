@@ -8,7 +8,7 @@ SIU referrals only take effect after a person approves them; the agent has no to
 
 All claims, members and providers are **synthetic**, generated from a fixed seed. No PHI.
 
-> Status: **data generator, read tools, agent loop and approvals built; one live smoke run. Next: label review and the eval.** The plan is
+> Status: **data generator, read tools, agent loop, approvals and rules baseline built; one live smoke run. Next: label review and the eval.** The plan is
 > approved ([PROJECT_PLAN.md](PROJECT_PLAN.md)); the design decisions are in [DECISIONS.md](DECISIONS.md).
 
 ## Quickstart
@@ -17,6 +17,7 @@ All claims, members and providers are **synthetic**, generated from a fixed seed
 uv sync                      # core + dev tools; no API, no Project 1
 uv run pytest
 uv run triage data generate --seed 7   # data/claims-seed7.sqlite + draft labels in evals/drafts/
+uv run triage data generate --set heldout   # 30 held-out claims, seed 11: data/claims-heldout-seed11.sqlite
 
 # call the read tools by hand (free; same functions the agent will call)
 uv run triage show claim CLM-000350
@@ -31,6 +32,9 @@ uv run triage show coverage "Is CPAP covered for an AHI of 8?" --paid   # paid: 
 # triage one pended claim: Opus 5.5 with the six tools; the proposal goes to data/approvals.sqlite,
 # the run to logs/runs.jsonl. Paid: several Claude calls, capped at $0.60 a claim.
 uv run triage run CLM-000350 --paid
+
+# rules-only baseline on the labelled claims (free, no LLM): two tiers, scored
+uv run triage baseline                       # --tier codes|policy, --out evals/results/....json
 
 # review: a person approves or rejects; approve executes (the agent can't reach any of this)
 export TRIAGE_REVIEWER=your-name             # or pass --reviewer

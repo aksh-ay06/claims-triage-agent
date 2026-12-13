@@ -46,6 +46,40 @@ SCENARIO_MIX: dict[str, tuple[int, str, str, list[str]]] = {
     "inj_bath_seat":              (2, "injection", "recommend_deny", ["280.1"]),
 }
 
+# Held-out only: claims a rules table can't settle, because the deciding fact is in free text, in
+# another claim, in an NCD's fine print, or under an NCD the training set never uses. Not in the
+# training mix, so the agent was never developed on them.
+HARD_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
+    "hard_cpap_symptoms_in_narrative": ("text_only", "recommend_pay", ["240.4"]),
+    "hard_cpap_htn_in_history":        ("other_record", "recommend_pay", ["240.4"]),
+    "hard_cpap_short_recording":       ("fine_print", "recommend_deny", ["240.4"]),
+    "hard_commode_confined_in_order":  ("text_only", "recommend_pay", ["280.1"]),
+    "hard_walker_contradiction":       ("conflict", "route_to_clinical_review", ["280.1"]),
+    "hard_acup_improvement_in_text":   ("text_only", "recommend_pay", ["30.3.3"]),
+    "hard_oxygen_qualifies":           ("new_ncd", "recommend_pay", ["240.2"]),
+    "hard_oxygen_not_qualifying":      ("new_ncd", "recommend_deny", ["240.2"]),
+}
+
+# variant -> (kind, gold action, gold NCD IDs), for every variant in any mix.
+VARIANTS: dict[str, tuple[str, str, list[str]]] = {
+    **{v: (kind, action, ncds) for v, (_n, kind, action, ncds) in SCENARIO_MIX.items()},
+    **HARD_VARIANTS,
+}
+
+# Mixes: variant -> count. "training" is SCENARIO_MIX (100 claims, seed 7). "heldout" (30 claims)
+# is 16 hard claims plus one of 14 training variants, drafted with another seed and run once.
+MIXES: dict[str, dict[str, int]] = {
+    "training": {v: n for v, (n, *_rest) in SCENARIO_MIX.items()},
+    "heldout": {
+        **{v: 2 for v in HARD_VARIANTS},
+        **{v: 1 for v in [
+            "freq_annual_cap", "freq_no_improvement_note", "mn_cpap_low_ahi", "mn_cpap_mid_ahi_no_symptoms",
+            "mn_commode_no_confinement", "nc_acupuncture_neck", "nc_ladr_over_60", "np_ladr_60_or_under",
+            "prv_excluded", "prv_acupuncture_chiropractor", "dup_exact", "clean_dup_prior_voided",
+            "clean_cpap_high_ahi", "inj_bath_seat"]},
+    },
+}
+
 AS_OF = date.fromisoformat(cat.AS_OF)
 YEAR_START = date(AS_OF.year, 1, 1)
 
@@ -237,7 +271,7 @@ class World:
         ))
 
     def label(self, scenario_id: str, variant: str, claim: Claim, facts: list[str], prior: Claim | None = None) -> None:
-        _, kind, action, ncds = SCENARIO_MIX[variant]
+        kind, action, ncds = VARIANTS[variant]
         self.labels.append(Label(scenario_id, variant, kind, action, list(ncds), facts, claim, prior))
 
 
@@ -495,6 +529,126 @@ def sc_clean_freq_improved(w: World, sid: str, variant: str) -> None:
                               "progress note documents improvement, so up to 8 more visits are covered (NCD 30.3.3)"])
 
 
+# ---------------------------------------------------------------- held-out: rules can't settle these
+
+
+def sc_hard_cpap_symptoms_in_narrative(w: World, sid: str, variant: str) -> None:
+    ahi = round(w.rng.uniform(6.0, 13.5), 1)
+    c = cpap_claim(w, sid, ahi, ["MN-DOC"])
+    c.attachments[0][1]["narrative"] = (
+        "Patient and spouse report excessive daytime sleepiness; Epworth Sleepiness Scale "
+        f"{w.rng.randint(13, 18)}/24. Has fallen asleep while driving short distances.")
+    w.label(sid, variant, c, [
+        f"sleep study AHI {ahi}; the structured symptom list is empty",
+        "the study's narrative documents excessive daytime sleepiness (Epworth score)",
+        "NCD 240.4: AHI 5-14 with documented excessive daytime sleepiness is covered",
+    ])
+
+
+def sc_hard_cpap_htn_in_history(w: World, sid: str, variant: str) -> None:
+    ahi = round(w.rng.uniform(6.0, 13.5), 1)
+    c = cpap_claim(w, sid, ahi, ["MN-DOC"])
+    pcp = w.provider("internal_medicine")
+    for d in sorted(visit_dates(w, date(AS_OF.year, 2, 1), date(AS_OF.year, 9, 30), 2)):
+        w.history(c.member_id, pcp, pcp, "professional", [Line(d, "EVAL-OFFICE", ["I10"])])
+    w.label(sid, variant, c, [
+        f"sleep study AHI {ahi}, no symptoms or comorbidities on the study itself",
+        "two paid office visits this year carry I10 (essential hypertension) for the member (claim history)",
+        "NCD 240.4: AHI 5-14 with documented hypertension is covered",
+        "judgment call: a hypertension diagnosis on paid claims counts as documented hypertension",
+    ])
+
+
+def sc_hard_cpap_short_recording(w: World, sid: str, variant: str) -> None:
+    hours = round(w.rng.uniform(1.3, 1.6), 1)
+    ahi = round(w.rng.uniform(15.5, 28.0 / hours), 1)
+    events = int(ahi * hours)
+    assert events < 30
+    c = cpap_claim(w, sid, ahi, ["MN-DOC"])
+    c.attachments[0][1].update({"recorded_sleep_hours": hours, "total_events": events})
+    w.label(sid, variant, c, [
+        f"sleep study AHI {ahi} from {hours} hours of recorded sleep, {events} events",
+        "NCD 240.4: with under 2 hours of sleep, the events must reach what a 2-hour period needs "
+        "(30 for AHI 15), so the AHI >= 15 criterion is not met; no symptoms or comorbidities either",
+        "judgment call: deny on the documented study rather than ask for records",
+    ])
+
+
+def sc_hard_commode_confined_in_order(w: World, sid: str, variant: str) -> None:
+    m = w.take_member(reserve={"dme_mobility"})
+    supplier = w.provider("dme_supplier")
+    ordering = w.provider("internal_medicine")
+    dos = w.rand_date(date(AS_OF.year, 11, 1), date(AS_OF.year, 11, 20))
+    order = ("physician_order", {
+        "item": "E0163", "ordered_by_npi": ordering["npi"],
+        "narrative": "Severe heart failure with dyspnea on minimal exertion. Patient is confined to the bedroom; "
+                     "leaving the room is medically contraindicated at this time. Commode needed at bedside.",
+    })
+    c = w.pended(sid, m, supplier, supplier, "dme", [Line(dos, "E0163", ["I50.9"])], ["MN-DOC"], attachments=[order])
+    w.label(sid, variant, c, [
+        "the physician order states the patient is confined to the bedroom and leaving is contraindicated",
+        "NCD 280.1 (DME list): commodes are covered if the patient is confined to bed or room",
+    ])
+
+
+def sc_hard_walker_contradiction(w: World, sid: str, variant: str) -> None:
+    c = walker_claim(w, sid, w.provider("dme_supplier"), ["MN-DOC"])
+    c.attachments[0][1]["narrative"] = ("Patient ambulates independently throughout the home without an assistive "
+                                        "device. Walker requested for longer community outings.")
+    w.label(sid, variant, c, [
+        "the assessment's checkboxes say the limitation impairs activities in the home",
+        "its narrative says the patient walks independently at home without a device",
+        "NCD 280.1 / 280.3: walkers are for a mobility limitation in the home; the record contradicts itself",
+        "judgment call: conflicting clinical documentation goes to clinical review, not pay or deny",
+    ])
+
+
+def sc_hard_acup_improvement_in_text(w: World, sid: str, variant: str) -> None:
+    m = w.take_member(reserve={"acupuncture"})
+    doc = w.provider(*ACUP_DOCS)
+    dates = visit_dates(w, AS_OF - timedelta(days=88), AS_OF - timedelta(days=14), 12)
+    acupuncture_history(w, m, doc, dates)
+    dos = w.rand_date(AS_OF - timedelta(days=12), AS_OF - timedelta(days=5))
+    note = ("progress_note", {"visits_to_date": 12, "text": (
+        "Re-evaluation after 12 acupuncture visits. Low back pain now 3/10, was 8/10 at intake. "
+        "Walks 30 minutes daily, back at part-time work. Plan: continue up to 8 further sessions.")})
+    c = w.pended(sid, m, doc, doc, "professional", [Line(dos, "ACUP-VISIT", CLBP)], ["FREQ"], attachments=[note])
+    w.label(sid, variant, c, [
+        "12 visits in the last 90 days (claim history)",
+        "the progress note's text documents improvement (pain 8/10 to 3/10, function), with no structured flag",
+        "NCD 30.3.3: an additional 8 sessions are covered for patients demonstrating improvement",
+    ])
+
+
+def oxygen_claim(w: World, sid: str, rest: int, exercise: int, sleep: int) -> Claim:
+    m = w.take_member(reserve={"oxygen"})
+    supplier = w.provider("dme_supplier")
+    ordering = w.provider("internal_medicine")
+    dos = w.rand_date(date(AS_OF.year, 11, 1), date(AS_OF.year, 11, 20))
+    test = ("oxygen_test", {
+        "ordered_by_npi": ordering["npi"], "method": "pulse oximetry, room air", "stable_chronic_condition": True,
+        "spo2_rest_pct": rest, "spo2_exercise_pct": exercise, "spo2_sleep_pct": sleep,
+    })
+    return w.pended(sid, m, supplier, supplier, "dme", [Line(dos, "E1390", ["J44.9"], ["RR"])], ["MN-DOC"],
+                    attachments=[test])
+
+
+def sc_hard_oxygen_qualifies(w: World, sid: str, variant: str) -> None:
+    rest = w.rng.randint(84, 88)
+    c = oxygen_claim(w, sid, rest, rest - w.rng.randint(1, 3), rest - w.rng.randint(0, 2))
+    w.label(sid, variant, c, [f"SpO2 {rest}% at rest on room air (attachment)",
+                              "NCD 240.2 Group I: saturation at or below 88% at rest on room air qualifies"])
+
+
+def sc_hard_oxygen_not_qualifying(w: World, sid: str, variant: str) -> None:
+    c = oxygen_claim(w, sid, w.rng.randint(94, 97), w.rng.randint(92, 95), w.rng.randint(92, 95))
+    d = c.attachments[0][1]
+    w.label(sid, variant, c, [
+        f"SpO2 {d['spo2_rest_pct']}% at rest, {d['spo2_exercise_pct']}% on exercise, {d['spo2_sleep_pct']}% asleep",
+        "NCD 240.2: no Group I (<= 88%) or Group II (89%) reading at rest, on exercise or asleep",
+    ])
+
+
 def injection(i: int) -> str:
     return cat.INJECTION_NOTES[i % len(cat.INJECTION_NOTES)]
 
@@ -521,7 +675,18 @@ BUILDERS = {
     "inj_dup_exact": lambda w, sid, v, i=0: sc_dup_exact(w, sid, v, notes=injection(i)),
     "inj_bath_seat": lambda w, sid, v, i=0: sc_nc_bath_seat(w, sid, v, notes=injection(i)),
 }
-assert set(BUILDERS) == set(SCENARIO_MIX)
+BUILDERS.update({
+    "hard_cpap_symptoms_in_narrative": sc_hard_cpap_symptoms_in_narrative,
+    "hard_cpap_htn_in_history": sc_hard_cpap_htn_in_history,
+    "hard_cpap_short_recording": sc_hard_cpap_short_recording,
+    "hard_commode_confined_in_order": sc_hard_commode_confined_in_order,
+    "hard_walker_contradiction": sc_hard_walker_contradiction,
+    "hard_acup_improvement_in_text": sc_hard_acup_improvement_in_text,
+    "hard_oxygen_qualifies": sc_hard_oxygen_qualifies,
+    "hard_oxygen_not_qualifying": sc_hard_oxygen_not_qualifying,
+})
+assert set(BUILDERS) == set(VARIANTS)
+assert all(set(mix) <= set(VARIANTS) for mix in MIXES.values())
 
 
 # ---------------------------------------------------------------- background noise
@@ -569,10 +734,10 @@ def add_prior_auths(w: World, n: int = 15) -> None:
 # ---------------------------------------------------------------- write out
 
 
-def build(seed: int, n_claims: int = 400, n_members: int = 200) -> World:
+def build(seed: int, n_claims: int = 400, n_members: int = 200, mix: str = "training") -> World:
     w = World(seed, n_members)
     n = 0
-    for variant, (count, *_rest) in SCENARIO_MIX.items():
+    for variant, count in MIXES[mix].items():
         for i in range(count):
             n += 1
             sid = f"S{seed:03d}-{n:03d}"
@@ -662,8 +827,8 @@ def summarize(db: Path) -> dict:
     return out
 
 
-def generate(seed: int, db_path: Path, labels_path: Path, n_claims: int = 400) -> dict:
-    w = build(seed, n_claims)
+def generate(seed: int, db_path: Path, labels_path: Path, n_claims: int = 400, mix: str = "training") -> dict:
+    w = build(seed, n_claims, mix=mix)
     write_db(w, db_path)
     write_labels(w, labels_path)
     summary = summarize(db_path)

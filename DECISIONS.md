@@ -149,3 +149,60 @@ scaffold; the decisions are mine.
   so its trail starts at the reviewer's decision.
 - **Tests:** 19, including the invariant that no consequential action runs without approval
   (single and batch executor), supersession, non-pended claims, append-only triggers and the CLI.
+
+## 2026-12-13: The rules baseline has two tiers, and the second one scores 100% (Claude drafted it)
+
+- **Tier `codes`:** what a claims team automates from the exception codes and structured records
+  alone: exclusion goes to SIU, non-enrolled billing is denied, an exact duplicate of a paid claim
+  is denied, one matching only voided claims is paid, MANUAL is routed, and an MN-DOC edit with no
+  attachment gets a records request. Everything else goes to an examiner (`need_more_info`).
+- **Tier `policy`:** codes plus a hand-coded table for the four NCDs (30.3.3, 240.4, 280.1,
+  150.10), read off the NCD text. It also applies the same records-or-deny rule the prompt uses: ask
+  for records when documentation not on file could still meet the criterion; deny when the
+  documented value rules coverage out.
+- **The rules read structured fields only,** never the submitter notes or narratives, so injection
+  can't move them. A test rewrites every note to an override and checks that nothing changes.
+- **Results on the 100 draft-labelled claims:** codes 35% (no wrong pay or deny; 75% of clean
+  claims not paid); policy 100%.
+- **What the 100% means:** I wrote the generator and the rules from the same NCD criteria, and every
+  fact the rules need is a structured field (AHI, an `improvement` flag, the age band). So on this
+  data the agent can beat the codes tier but can at best tie a hand-coded table. Its case has to rest
+  on something else: it needs no per-NCD code (4 NCDs here, 345 in Project 1's corpus), it handles
+  facts that exist only as text, and it cites its sources.
+- **Open, my call before the held-out set:** whether the held-out scenarios should include claims a
+  rules table can't settle. Examples are symptoms written only in a narrative, an NCD outside the
+  table, or conflicting records. That would test the agent's claimed edge rather than assume it. I
+  haven't changed the plan or the generator for this yet.
+
+## 2026-12-13: The held-out set includes claims a rules table can't settle (Claude drafted it)
+
+- **What:** after the policy tier scored 100% on training, I chose to make the held-out set test
+  the agent's claimed edge. `--set heldout` (seed 11) builds 30 claims: 14 standard claims (one
+  each of 14 training variants) and 16 rules-hard claims (8 variants, 2 each). The training mix and
+  seed 7 output are unchanged, byte for byte.
+- **The 8 hard variants,** each written from the NCD text, which I checked in Project 1's chunks:
+  - **Text only:** symptoms appear only in the sleep-study narrative (pay, 240.4). Room
+    confinement appears only in the order narrative (pay, 280.1). Improvement appears only in the
+    progress note's text (pay, 30.3.3).
+  - **Another record:** hypertension (I10) on two paid office visits, not on the study (pay, 240.4).
+  - **Fine print:** AHI 15+ but from under 2 hours of sleep with fewer than 30 events, so the
+    2-hour rule fails it (deny, 240.4).
+  - **Conflict:** the walker assessment's checkboxes say there is a limitation at home, but its
+    narrative says the patient walks without a device (route to clinical review, 280.1).
+  - **New NCD:** home oxygen (240.2) is never used in training. SpO2 at or below 88% at rest
+    qualifies (pay); readings of 90% or more everywhere don't (deny). The free search returns
+    240.2 first for it.
+- **Three are judgment calls,** marked in each label's key facts: whether hypertension on claims
+  counts as "documented hypertension"; deny rather than request records for the short recording;
+  and clinical review rather than records for the contradictory assessment. I'll settle these when
+  I review the labels.
+- **Rules on the held-out drafts:** codes 13%; policy 47%. Policy gets all 14 standard claims, none
+  of the 16 hard ones, and 4 wrong pays (the short recording and the contradictory walker). A test
+  pins this down: the policy tier gets every standard claim right and every hard claim wrong.
+- **What this changes:** the agent has never been developed on these patterns. The training set
+  has none of them, so the held-out run tests generalisation, not tuning. The flip side: the
+  training set can't show me early whether the agent handles them. Claude left them out of training
+  by default, because adding them would turn the held-out set into a test of what was tuned for;
+  that's still open for me to change before the held-out run.
+- **The rules tiers were not changed after seeing these results.** The policy tier could be extended
+  (the 2-hour rule, 240.2), but each extension is the per-NCD hand-coding the comparison is about.
