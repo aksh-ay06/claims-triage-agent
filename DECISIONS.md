@@ -34,3 +34,25 @@ scaffold; the decisions are mine.
   generator gives realistic history and noise around each exception scenario.
 - **Rules:** fake NPIs that fail the check digit, members as an ID and age band only, HCPCS Level II
   and ICD-10-CM codes only (no CPT, which is AMA-copyrighted).
+
+## 2026-12-06: The generator builds 100 pended claims from 20 scenario variants (Claude drafted it; labels not reviewed yet)
+
+- **What:** each pended claim comes from one scenario, which also builds the facts the agent has
+  to find: prior visits in the claim history, a sleep study, a voided or paid duplicate, a
+  provider record. 300 background claims (paid, denied, voided) add noise around them.
+- **Kept out of the tools' reach:** gold labels go to `evals/drafts/`, never into the SQLite
+  store, and claim IDs are assigned after a shuffle, so ID order says nothing about the scenario.
+- **Facts come from the NCD text** (read from Project 1's chunks): acupuncture 12 visits in 90
+  days, 8 more with improvement, 20 a year, and the eligible practitioners (30.3.3); CPAP AHI >= 15,
+  or 5-14 with symptoms or comorbidities (240.4); LADR non-covered over 60, left to the contractor
+  at 60 and under (150.10); commodes and bathtub seats from the DME list (280.1). Age bands split
+  at 60 because of 150.10.
+- **CPT:** services with only a CPT code get synthetic codes (`ACUP-VISIT`, `SURG-LADR`, `EVAL-OFFICE`).
+- **Tests check the store, not the generator's intent:** for each variant, the facts its label
+  rests on are queried from the database (e.g. exactly 20 paid acupuncture visits this year).
+- **Open for my review before any eval:**
+  - the action mix is deny-heavy: 53 deny, 20 pay, 15 request records, 8 route, 4 SIU, 0 need-more-info;
+  - all 8 "no national policy" claims are the same LADR variant;
+  - judgment calls in the gold actions: AHI 5-14 with no symptoms documented is "request
+    records" rather than deny; a commode order silent on confinement is "request records";
+    an excluded provider is "refer to SIU" rather than deny; a chiropractor billing acupuncture is deny.

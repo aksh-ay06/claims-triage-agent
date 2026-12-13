@@ -8,14 +8,14 @@ SIU referrals only take effect after a person approves them; the agent has no to
 
 All claims, members and providers are **synthetic**, generated from a fixed seed. No PHI.
 
-> Status: **scaffold only.** The plan is approved ([PROJECT_PLAN.md](PROJECT_PLAN.md)); the
-> design decisions are in [DECISIONS.md](DECISIONS.md). Nothing below the CLI stubs is built yet.
+> Status: **synthetic data generator built; tools, agent and approvals not yet.** The plan is
+> approved ([PROJECT_PLAN.md](PROJECT_PLAN.md)); the design decisions are in [DECISIONS.md](DECISIONS.md).
 
-## Quickstart (scaffold)
+## Quickstart
 
 ```bash
 uv sync                      # core + dev tools; no API, no Project 1
 uv run pytest
-uv run triage --help
+uv run triage data generate --seed 7   # data/claims-seed7.sqlite + draft labels in evals/drafts/
 # later: uv sync --extra llm --extra policy   (Project 1 must be checked out at ../coverage-policy-assistant)
 ```
