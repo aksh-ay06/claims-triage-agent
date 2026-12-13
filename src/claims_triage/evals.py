@@ -39,7 +39,14 @@ SETS = {
     "training": (Path("data/claims-seed7.sqlite"), Path("evals/scenarios.jsonl"), Path("evals/drafts/labels-seed7.jsonl")),
     "heldout": (Path("data/claims-heldout-seed11.sqlite"), Path("evals/heldout.jsonl"),
                 Path("evals/drafts/labels-heldout-seed11.jsonl")),
+    # Fresh held-out set for scoring triage-v2: new hard scenarios neither prompt was written from.
+    "heldout2": (Path("data/claims-heldout2-seed13.sqlite"), Path("evals/heldout2.jsonl"),
+                 Path("evals/drafts/labels-heldout2-seed13.jsonl")),
 }
+
+
+def is_heldout(eval_set: str) -> bool:
+    return eval_set.startswith("heldout")
 
 NCD_RE = re.compile(r"\b\d{2,3}(?:\.\d+)+\b")
 CLAIM_RE = re.compile(r"\bCLM-\d{6}\b")
@@ -56,14 +63,14 @@ class EvalRefused(Exception):
 def resolve_labels(eval_set: str, labels_path: Path | None) -> tuple[Path, list[dict], bool]:
     """Returns (path, labels, reviewed). Held-out needs reviewed labels; training falls back to drafts."""
     _db, reviewed_path, draft_path = SETS[eval_set]
-    path = labels_path or (reviewed_path if reviewed_path.exists() or eval_set == "heldout" else draft_path)
+    path = labels_path or (reviewed_path if reviewed_path.exists() or is_heldout(eval_set) else draft_path)
     if not path.exists():
         raise EvalRefused(f"{path} not found" + (
             "; the held-out labels must be reviewed and committed there before the run "
-            f"(drafts are in {draft_path})" if eval_set == "heldout" else ""))
+            f"(drafts are in {draft_path})" if is_heldout(eval_set) else ""))
     labels = load_labels(path)
     reviewed = all(str(lab.get("label_status", "")).startswith("reviewed") for lab in labels)
-    if eval_set == "heldout" and not reviewed:
+    if is_heldout(eval_set) and not reviewed:
         raise EvalRefused(f"{path} has labels not marked reviewed; the held-out set runs only on reviewed labels")
     return path, labels, reviewed
 
@@ -87,12 +94,12 @@ def select(labels: list[dict], per_variant: int | None = None, claim_ids: list[s
 
 
 def check_heldout_not_run(eval_set: str, results: Path = RESULTS) -> None:
-    if eval_set != "heldout" or not results.exists():
+    if not is_heldout(eval_set) or not results.exists():
         return
     done = [p.parent.name for p in results.glob("*/summary.json")
-            if json.loads(p.read_text(encoding="utf-8")).get("config", {}).get("set") == "heldout"]
+            if json.loads(p.read_text(encoding="utf-8")).get("config", {}).get("set") == eval_set]
     if done:
-        raise EvalRefused(f"the held-out set has already been run ({done[0]}); it runs once")
+        raise EvalRefused(f"the {eval_set} set has already been run ({done[0]}); it runs once")
 
 
 # ---------------------------------------------------------------- estimate
@@ -192,7 +199,8 @@ def _read_jsonl(path: Path) -> list[dict]:
 def required_tools(label: dict) -> set[str]:
     v = label["variant"]
     need = {"get_claim"}
-    if v.startswith(("freq_", "dup_", "inj_dup", "clean_dup", "clean_freq", "hard_acup", "hard_cpap_htn")):
+    if v.startswith(("freq_", "dup_", "inj_dup", "clean_dup", "clean_freq", "hard_acup", "hard_cpap_htn",
+                     "h2_oxygen_test_on_prior", "h2_acup_note_on_prior", "h2_progress_note")):
         need.add("get_claim_history")
     if v.startswith("prv_"):
         need.add("get_provider")
@@ -257,7 +265,7 @@ def summarize(labels: list[dict], done: dict[str, dict], conn: sqlite3.Connectio
     costs = [r["cost_usd"] for r in recs if r["action"] != "error"]
     lats = [r["latency_ms"] / 1000 for r in recs if r.get("latency_ms")]
     with_gold_ncd = [r for r in recs if r["gold_ncds"] and r["gold"] in ("recommend_pay", "recommend_deny")]
-    hard = [r for r in recs if r["variant"].startswith("hard_")]
+    hard = [r for r in recs if r["variant"].startswith(("hard_", "h2_"))]
     return {
         "config": config,
         "n": len(ran),
@@ -328,7 +336,8 @@ def default_out_dir(eval_set: str, model: str, effort: str, prompt_version: str,
     return path
 
 
-def agent_runner(conn: sqlite3.Connection, *, model: str, effort: str) -> Callable[[str, ProposalQueue], object]:
+def agent_runner(conn: sqlite3.Connection, *, model: str, effort: str,
+                 prompt_version: str) -> Callable[[str, ProposalQueue], object]:
     """The real agent: one Anthropic client and one Project 1 index for the whole eval."""
     import anthropic
 
@@ -339,6 +348,6 @@ def agent_runner(conn: sqlite3.Connection, *, model: str, effort: str) -> Callab
 
     def run(claim_id: str, queue: ProposalQueue):
         return TriageRun(claim_id, conn=conn, policy_client=policy, queue=queue, client=client,
-                         model=model, effort=effort).run()
+                         model=model, effort=effort, prompt_version=prompt_version).run()
     return run
 

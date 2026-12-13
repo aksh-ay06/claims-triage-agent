@@ -80,3 +80,70 @@ def test_rules_settle_the_standard_claims_and_miss_every_hard_one(heldout):
             assert got != lab["gold_action"], lab["variant"]
         else:
             assert got == lab["gold_action"], lab["variant"]
+
+
+# ---- second held-out set (for triage-v2)
+
+from claims_triage.data.generate import HARD2_VARIANTS  # noqa: E402
+
+V2_WRITTEN_FROM = {"hard_cpap_htn_in_history", "hard_walker_contradiction", "mn_cpap_mid_ahi_no_symptoms"}
+
+
+@pytest.fixture(scope="module")
+def heldout2(tmp_path_factory):
+    d = tmp_path_factory.mktemp("ho2")
+    generate(13, d / "claims.sqlite", d / "labels.jsonl", mix="heldout2")
+    conn = sqlite3.connect(f"file:{(d / 'claims.sqlite').as_posix()}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    yield conn, load_labels(d / "labels.jsonl")
+    conn.close()
+
+
+def test_heldout2_make_up(heldout2):
+    _, labels = heldout2
+    counts = Counter(lab["variant"] for lab in labels)
+    assert len(labels) == sum(MIXES["heldout2"].values()) == 30
+    assert all(counts[v] == 2 for v in HARD2_VARIANTS)
+    assert not set(counts) & V2_WRITTEN_FROM  # nothing the v2 fixes were written from
+    assert not set(HARD2_VARIANTS) & (set(SCENARIO_MIX) | set(HARD_VARIANTS))
+
+
+def test_heldout2_planted_facts(heldout2):
+    conn, labels = heldout2
+
+    def member(cid):
+        return conn.execute("SELECT member_id FROM claims WHERE claim_id = ?", (cid,)).fetchone()[0]
+
+    def prior_attachment(cid, kind):
+        return [json.loads(r[0]) for r in conn.execute(
+            "SELECT a.data FROM attachments a JOIN claims c USING (claim_id) WHERE c.member_id = ? "
+            "AND c.claim_id != ? AND c.status = 'paid' AND a.kind = ?", (member(cid), cid, kind))]
+
+    for cid in claims_of(labels, "h2_oxygen_rest_missing"):
+        t = att(conn, cid)["oxygen_test"]
+        assert t["spo2_rest_pct"] is None and min(t["spo2_exercise_pct"], t["spo2_sleep_pct"]) >= 90
+    for cid in claims_of(labels, "h2_acup_chronicity_undocumented"):
+        lines = conn.execute("SELECT icd10 FROM claim_lines WHERE claim_id = ?", (cid,)).fetchall()
+        assert [json.loads(r[0]) for r in lines] == [["M54.50"]] and att(conn, cid) == {}
+    for cid in claims_of(labels, "h2_acup_acute_documented"):
+        assert "weeks ago" in att(conn, cid)["progress_note"]["text"]
+    for cid in claims_of(labels, "h2_oxygen_test_on_prior_claim"):
+        assert att(conn, cid) == {} and prior_attachment(cid, "oxygen_test")[0]["spo2_rest_pct"] <= 88
+    for cid in claims_of(labels, "h2_acup_note_on_prior_claim"):
+        assert att(conn, cid) == {} and prior_attachment(cid, "progress_note")[0]["improvement"] is True
+    for cid in claims_of(labels, "h2_sleep_study_contradiction"):
+        s = att(conn, cid)["sleep_study"]
+        assert s["ahi"] >= 15 and "overall AHI" in s["narrative"]
+    for cid in claims_of(labels, "h2_progress_note_contradiction"):
+        n = att(conn, cid)["progress_note"]
+        assert n["improvement"] is True and "No change" in n["text"]
+    for cid in claims_of(labels, "h2_oxygen_contradiction"):
+        t = att(conn, cid)["oxygen_test"]
+        assert t["spo2_rest_pct"] <= 88 and "Resting SpO2" in t["narrative"]
+
+
+def test_policy_rules_miss_every_new_hard_claim(heldout2):
+    conn, labels = heldout2
+    for lab in labels:
+        if lab["variant"] in HARD2_VARIANTS:
+            assert triage(conn, lab["claim_id"], "policy").action != lab["gold_action"], lab["variant"]

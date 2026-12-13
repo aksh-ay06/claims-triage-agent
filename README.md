@@ -8,7 +8,7 @@ SIU referrals only take effect after a person approves them; the agent has no to
 
 All claims, members and providers are **synthetic**, generated from a fixed seed. No PHI.
 
-> Status: **data generator, read tools, agent loop, approvals, rules baseline, held-out set and eval runner built; labels reviewed; held-out result: agent 83%, rules 47%, no wrong pays (see DECISIONS.md).** The plan is
+> Status: **data generator, read tools, agent loop, approvals, rules baseline, held-out set and eval runner built; labels reviewed; held-out result: agent 83%, rules 47%, no wrong pays. triage-v2 built, not yet run (see DECISIONS.md).** The plan is
 > approved ([PROJECT_PLAN.md](PROJECT_PLAN.md)); the design decisions are in [DECISIONS.md](DECISIONS.md).
 
 ## Quickstart
@@ -18,6 +18,7 @@ uv sync                      # core + dev tools; no API, no Project 1
 uv run pytest
 uv run triage data generate --seed 7   # data/claims-seed7.sqlite + draft labels in evals/drafts/
 uv run triage data generate --set heldout   # 30 held-out claims, seed 11: data/claims-heldout-seed11.sqlite
+uv run triage data generate --set heldout2  # 30 more for scoring triage-v2, seed 13
 
 # call the read tools by hand (free; same functions the agent will call)
 uv run triage show claim CLM-000350
@@ -40,6 +41,7 @@ uv run triage baseline                       # --tier codes|policy, --out evals/
 uv run triage eval --per-variant 1           # 20 training claims: estimate only
 uv run triage eval --per-variant 1 --paid    # run it; results in evals/results/<date>-training-.../
 uv run triage eval --resume evals/results/<folder> --paid   # continue an interrupted run
+uv run triage eval --prompt triage-v2 ...    # or TRIAGE_PROMPT; triage run takes --prompt too
 
 # review: a person approves or rejects; approve executes (the agent can't reach any of this)
 export TRIAGE_REVIEWER=your-name             # or pass --reviewer

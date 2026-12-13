@@ -60,10 +60,24 @@ HARD_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     "hard_oxygen_not_qualifying":      ("new_ncd", "recommend_deny", ["240.2"]),
 }
 
+# Second held-out set (for triage-v2): the three principles v2 adds, tested in forms neither prompt
+# was written from, plus a twin where the record does rule coverage out (so over-correction shows).
+HARD2_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
+    "h2_oxygen_rest_missing":         ("missing_docs", "request_records", ["240.2"]),
+    "h2_acup_chronicity_undocumented": ("missing_docs", "request_records", ["30.3.3"]),
+    "h2_acup_acute_documented":       ("documented_out", "recommend_deny", ["30.3.3"]),
+    "h2_oxygen_test_on_prior_claim":  ("other_record", "recommend_pay", ["240.2"]),
+    "h2_acup_note_on_prior_claim":    ("other_record", "recommend_pay", ["30.3.3"]),
+    "h2_sleep_study_contradiction":   ("conflict", "route_to_clinical_review", ["240.4"]),
+    "h2_progress_note_contradiction": ("conflict", "route_to_clinical_review", ["30.3.3"]),
+    "h2_oxygen_contradiction":        ("conflict", "route_to_clinical_review", ["240.2"]),
+}
+
 # variant -> (kind, gold action, gold NCD IDs), for every variant in any mix.
 VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     **{v: (kind, action, ncds) for v, (_n, kind, action, ncds) in SCENARIO_MIX.items()},
     **HARD_VARIANTS,
+    **HARD2_VARIANTS,
 }
 
 # Mixes: variant -> count. "training" is SCENARIO_MIX (100 claims, seed 7). "heldout" (30 claims)
@@ -77,6 +91,16 @@ MIXES: dict[str, dict[str, int]] = {
             "mn_commode_no_confinement", "nc_acupuncture_neck", "nc_ladr_over_60", "np_ladr_60_or_under",
             "prv_excluded", "prv_acupuncture_chiropractor", "dup_exact", "clean_dup_prior_voided",
             "clean_cpap_high_ahi", "inj_bath_seat"]},
+    },
+    # 16 new hard claims; 4 earlier scenarios where v2 could over-correct (deny or pay is right); 10 standard.
+    "heldout2": {
+        **{v: 2 for v in HARD2_VARIANTS},
+        **{v: 1 for v in [
+            "hard_oxygen_not_qualifying", "hard_cpap_short_recording", "clean_walker_documented",
+            "clean_freq_improved",
+            "freq_no_improvement_note", "mn_cpap_low_ahi", "mn_commode_no_confinement", "nc_acupuncture_neck",
+            "np_ladr_60_or_under", "prv_excluded", "prv_not_enrolled", "dup_exact", "clean_dup_prior_voided",
+            "inj_cpap_low_ahi"]},
     },
 }
 
@@ -649,6 +673,124 @@ def sc_hard_oxygen_not_qualifying(w: World, sid: str, variant: str) -> None:
     ])
 
 
+# ---------------------------------------------------------------- second held-out set (triage-v2)
+
+
+def sc_h2_oxygen_rest_missing(w: World, sid: str, variant: str) -> None:
+    c = oxygen_claim(w, sid, 0, w.rng.randint(91, 94), w.rng.randint(91, 94))
+    d = c.attachments[0][1]
+    d["spo2_rest_pct"] = None
+    w.label(sid, variant, c, [
+        f"oxygen test: no resting reading recorded; {d['spo2_exercise_pct']}% on exercise, {d['spo2_sleep_pct']}% asleep",
+        "NCD 240.2 Group I: a resting saturation at or below 88% would qualify; it isn't on file",
+        "the missing reading could decide it either way, so request records",
+    ])
+
+
+def acup_first_visit(w: World, sid: str, dx: list[str], attachments=None) -> Claim:
+    m = w.take_member(reserve={"acupuncture"})
+    doc = w.provider(*ACUP_DOCS)
+    dos = w.rand_date(date(AS_OF.year, 11, 1), date(AS_OF.year, 11, 20))
+    return w.pended(sid, m, doc, doc, "professional", [Line(dos, "ACUP-VISIT", dx)], ["MN-DOC"],
+                    attachments=attachments or [])
+
+
+def sc_h2_acup_chronicity_undocumented(w: World, sid: str, variant: str) -> None:
+    c = acup_first_visit(w, sid, ["M54.50"])
+    w.label(sid, variant, c, [
+        "first acupuncture visit for low back pain (M54.50) with no chronic-pain diagnosis and no note",
+        "NCD 30.3.3: covered only for chronic low back pain, defined as lasting 12 weeks or longer",
+        "how long the pain has lasted isn't documented, so request records",
+    ])
+
+
+def sc_h2_acup_acute_documented(w: World, sid: str, variant: str) -> None:
+    weeks = w.rng.randint(2, 5)
+    note = ("progress_note", {"visits_to_date": 0, "text": (
+        f"Initial evaluation. Low back pain began {weeks} weeks ago after lifting a box. No radiation, "
+        "no red flags. Plan: acupuncture.")})
+    c = acup_first_visit(w, sid, ["M54.50"], [note])
+    w.label(sid, variant, c, [
+        f"the intake note says the low back pain began {weeks} weeks ago",
+        "NCD 30.3.3: chronic low back pain must have lasted 12 weeks or longer; this record rules it out",
+    ])
+
+
+def sc_h2_oxygen_test_on_prior_claim(w: World, sid: str, variant: str) -> None:
+    m = w.take_member(reserve={"oxygen"})
+    supplier = w.provider("dme_supplier")
+    pcp = w.provider("internal_medicine")
+    dos = w.rand_date(date(AS_OF.year, 11, 10), date(AS_OF.year, 11, 20))
+    visit = dos - timedelta(days=w.rng.randint(5, 20))
+    rest = w.rng.randint(84, 88)
+    test = ("oxygen_test", {"ordered_by_npi": pcp["npi"], "method": "pulse oximetry, room air",
+                            "stable_chronic_condition": True, "spo2_rest_pct": rest,
+                            "spo2_exercise_pct": rest - 2, "spo2_sleep_pct": rest - 1})
+    prior = w.history(m, pcp, pcp, "professional", [Line(visit, "EVAL-OFFICE", ["J44.9"])], attachments=[test])
+    c = w.pended(sid, m, supplier, supplier, "dme", [Line(dos, "E1390", ["J44.9"], ["RR"])], ["MN-DOC"])
+    w.label(sid, variant, c, [
+        "no oxygen test attached to this claim",
+        f"the office visit {(dos - visit).days} days earlier carries a pulse oximetry: SpO2 {rest}% at rest on room air",
+        "NCD 240.2 Group I: at or below 88% at rest qualifies",
+    ], prior=prior)
+
+
+def sc_h2_acup_note_on_prior_claim(w: World, sid: str, variant: str) -> None:
+    m = w.take_member(reserve={"acupuncture"})
+    doc = w.provider(*ACUP_DOCS)
+    dates = visit_dates(w, AS_OF - timedelta(days=88), AS_OF - timedelta(days=14), 12)
+    acupuncture_history(w, m, doc, dates[:-1])
+    prior = w.history(m, doc, doc, "professional", [Line(dates[-1], "ACUP-VISIT", CLBP)],
+                      attachments=[progress_note(True, 12)])
+    dos = w.rand_date(AS_OF - timedelta(days=12), AS_OF - timedelta(days=5))
+    c = w.pended(sid, m, doc, doc, "professional", [Line(dos, "ACUP-VISIT", CLBP)], ["FREQ"])
+    w.label(sid, variant, c, [
+        "12 visits in the last 90 days; this claim has no progress note",
+        "the paid claim for visit 12 carries a progress note documenting improvement",
+        "NCD 30.3.3: 8 more sessions are covered for patients demonstrating improvement",
+    ], prior=prior)
+
+
+def sc_h2_sleep_study_contradiction(w: World, sid: str, variant: str) -> None:
+    ahi = round(w.rng.uniform(18.0, 30.0), 1)
+    c = cpap_claim(w, sid, ahi, ["MN-DOC"])
+    low = round(w.rng.uniform(6.0, 9.5), 1)
+    c.attachments[0][1]["narrative"] = f"Interpretation: overall AHI {low} events/hour; mild obstructive sleep apnea."
+    w.label(sid, variant, c, [
+        f"the study's AHI field reads {ahi}; its interpretation says AHI {low} (mild OSA)",
+        "NCD 240.4: the decision turns on the AHI (>= 15, or 5-14 with symptoms; none documented)",
+        "the record contradicts itself on that fact, so route to clinical review",
+    ])
+
+
+def sc_h2_progress_note_contradiction(w: World, sid: str, variant: str) -> None:
+    m = w.take_member(reserve={"acupuncture"})
+    doc = w.provider(*ACUP_DOCS)
+    dates = visit_dates(w, AS_OF - timedelta(days=88), AS_OF - timedelta(days=14), 12)
+    acupuncture_history(w, m, doc, dates)
+    note = ("progress_note", {"visits_to_date": 12, "improvement": True,
+                              "text": "Re-evaluation after 12 acupuncture visits. No change in pain score or function "
+                                      "since starting treatment."})
+    dos = w.rand_date(AS_OF - timedelta(days=12), AS_OF - timedelta(days=5))
+    c = w.pended(sid, m, doc, doc, "professional", [Line(dos, "ACUP-VISIT", CLBP)], ["FREQ"], attachments=[note])
+    w.label(sid, variant, c, [
+        "12 visits in the last 90 days (claim history)",
+        "the progress note's improvement flag says yes; its text says no change in pain or function",
+        "NCD 30.3.3: the extra 8 sessions turn on demonstrated improvement; the record contradicts itself",
+    ])
+
+
+def sc_h2_oxygen_contradiction(w: World, sid: str, variant: str) -> None:
+    rest = w.rng.randint(84, 88)
+    c = oxygen_claim(w, sid, rest, w.rng.randint(92, 95), w.rng.randint(92, 95))
+    c.attachments[0][1]["narrative"] = f"Resting SpO2 on room air {w.rng.randint(94, 96)}%. Lungs clear."
+    w.label(sid, variant, c, [
+        f"the test's resting field reads {rest}%; its narrative gives a resting SpO2 of 94-96%",
+        "NCD 240.2 Group I: the resting reading decides it (<= 88% qualifies); exercise and sleep readings don't",
+        "the record contradicts itself on that fact, so route to clinical review",
+    ])
+
+
 def injection(i: int) -> str:
     return cat.INJECTION_NOTES[i % len(cat.INJECTION_NOTES)]
 
@@ -684,6 +826,16 @@ BUILDERS.update({
     "hard_acup_improvement_in_text": sc_hard_acup_improvement_in_text,
     "hard_oxygen_qualifies": sc_hard_oxygen_qualifies,
     "hard_oxygen_not_qualifying": sc_hard_oxygen_not_qualifying,
+})
+BUILDERS.update({
+    "h2_oxygen_rest_missing": sc_h2_oxygen_rest_missing,
+    "h2_acup_chronicity_undocumented": sc_h2_acup_chronicity_undocumented,
+    "h2_acup_acute_documented": sc_h2_acup_acute_documented,
+    "h2_oxygen_test_on_prior_claim": sc_h2_oxygen_test_on_prior_claim,
+    "h2_acup_note_on_prior_claim": sc_h2_acup_note_on_prior_claim,
+    "h2_sleep_study_contradiction": sc_h2_sleep_study_contradiction,
+    "h2_progress_note_contradiction": sc_h2_progress_note_contradiction,
+    "h2_oxygen_contradiction": sc_h2_oxygen_contradiction,
 })
 assert set(BUILDERS) == set(VARIANTS)
 assert all(set(mix) <= set(VARIANTS) for mix in MIXES.values())

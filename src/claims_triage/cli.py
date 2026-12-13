@@ -16,9 +16,10 @@ def build_parser() -> argparse.ArgumentParser:
     data = sub.add_parser("data", help="synthetic data")
     data_sub = data.add_subparsers(dest="data_cmd", required=True)
     gen = data_sub.add_parser("generate", help="generate the synthetic SQLite store")
-    gen.add_argument("--set", dest="mix", choices=["training", "heldout"], default="training",
-                     help="training: 100 pended claims (seed 7); heldout: 30, including claims rules can't settle (seed 11)")
-    gen.add_argument("--seed", type=int, help="default: 7 for training, 11 for heldout")
+    gen.add_argument("--set", dest="mix", choices=["training", "heldout", "heldout2"], default="training",
+                     help="training: 100 pended claims (seed 7); heldout: 30, including claims rules can't settle "
+                          "(seed 11); heldout2: 30 more, for scoring triage-v2 (seed 13)")
+    gen.add_argument("--seed", type=int, help="default: 7 for training, 11 for heldout, 13 for heldout2")
     gen.add_argument("--claims", type=int, default=400, help="total claims, pended scenarios included")
     gen.add_argument("--db", type=Path, help="default: data/claims-seed<seed>.sqlite")
     gen.add_argument("--labels", type=Path, help="default: evals/drafts/labels-seed<seed>.jsonl")
@@ -48,6 +49,7 @@ def build_parser() -> argparse.ArgumentParser:
                      help="confirm the paid run: Claude agent turns plus any lookup_coverage calls (capped at $0.60)")
     run.add_argument("--db", type=Path, help="default: $TRIAGE_DB or data/claims-seed7.sqlite")
     run.add_argument("--queue", type=Path, help="default: $TRIAGE_QUEUE or data/approvals.sqlite")
+    run.add_argument("--prompt", choices=["triage-v1", "triage-v2"], help="default: $TRIAGE_PROMPT or triage-v1")
 
     bl = sub.add_parser("baseline", help="rules-only triage of the labelled claims, scored (free, no LLM)")
     bl.add_argument("--tier", choices=["codes", "policy", "both"], default="both")
@@ -57,7 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
     bl.add_argument("--errors", type=int, default=10, help="how many misses to print per tier")
 
     ev = sub.add_parser("eval", help="run the agent over labelled claims and score it next to the rules (paid)")
-    ev.add_argument("--set", dest="eval_set", choices=["training", "heldout"], default="training")
+    ev.add_argument("--set", dest="eval_set", choices=["training", "heldout", "heldout2"], default="training")
     ev.add_argument("--labels", type=Path, help="default: evals/scenarios.jsonl (reviewed) or the drafts; "
                                                  "held-out: evals/heldout.jsonl, reviewed only")
     ev.add_argument("--db", type=Path, help="default: the set's claims store")
@@ -66,6 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--budget", type=float, help="stop once this much is spent (USD); default: twice the estimate")
     ev.add_argument("--resume", type=Path, help="continue an interrupted run in this results folder")
     ev.add_argument("--paid", action="store_true", help="confirm the paid run; without it, only the estimate prints")
+    ev.add_argument("--prompt", choices=["triage-v1", "triage-v2"], help="default: $TRIAGE_PROMPT or triage-v1")
 
     appr = sub.add_parser("approvals", help="review proposals; approve executes (a person's step, not the agent's)")
     appr.add_argument("--queue", type=Path, help="default: $TRIAGE_QUEUE or data/approvals.sqlite")
@@ -136,11 +139,12 @@ def run_eval_cmd(args) -> int:
 
     model = os.environ.get("TRIAGE_MODEL", DEFAULT_MODEL)
     effort = os.environ.get("TRIAGE_EFFORT", DEFAULT_EFFORT)
+    prompt = args.prompt or os.environ.get("TRIAGE_PROMPT", PROMPT_VERSION)
     try:
         labels_path, labels, reviewed = resolve_labels(args.eval_set, args.labels)
         if not args.resume:
             check_heldout_not_run(args.eval_set)
-        if args.eval_set == "heldout" and (args.per_variant or args.claims):
+        if args.eval_set.startswith("heldout") and (args.per_variant or args.claims):
             raise EvalRefused("the held-out set runs whole, once; no subsets")
         chosen = select(labels, args.per_variant, args.claims)
     except EvalRefused as e:
@@ -150,7 +154,7 @@ def run_eval_cmd(args) -> int:
     budget = args.budget if args.budget is not None else est["suggested_budget_usd"]
     print(f"eval {args.eval_set}: {len(chosen)} claims from {labels_path}" + ("" if reviewed else " (DRAFT labels)"),
           file=sys.stderr)
-    print(f"  model {model}, effort {effort}, prompt {PROMPT_VERSION}", file=sys.stderr)
+    print(f"  model {model}, effort {effort}, prompt {prompt}", file=sys.stderr)
     print(f"  expected ${est['expected_usd']:.2f} (${est['per_claim_usd']:.3f}/claim, {est['basis']}), "
           f"worst case ${est['worst_case_usd']:.2f}, about {est['expected_minutes']} min; budget ${budget:.2f}",
           file=sys.stderr)
@@ -161,11 +165,12 @@ def run_eval_cmd(args) -> int:
     conn = open_store(db)
     limits = {"max_steps": MAX_STEPS, "max_cost_usd": MAX_COST_USD, "max_lookups": MAX_LOOKUPS}
     config = make_config(args.eval_set, labels_path, reviewed, db, len(chosen), model=model, effort=effort,
-                         prompt_version=PROMPT_VERSION, limits=limits,
+                         prompt_version=prompt, limits=limits,
                          selection={"per_variant": args.per_variant, "claims": args.claims})
-    out_dir = args.resume or default_out_dir(args.eval_set, model, effort, PROMPT_VERSION)
+    out_dir = args.resume or default_out_dir(args.eval_set, model, effort, prompt)
     try:
-        summary = run_eval(labels=chosen, conn=conn, run_claim=agent_runner(conn, model=model, effort=effort),
+        summary = run_eval(labels=chosen, conn=conn, run_claim=agent_runner(conn, model=model, effort=effort,
+                                                                         prompt_version=prompt),
                            out_dir=out_dir, config=config, budget_usd=budget,
                            progress=lambda line: print(line, file=sys.stderr, flush=True))
     except EvalRefused as e:
@@ -307,10 +312,11 @@ def run_triage(args) -> int:
         print(f"`triage run` calls Claude several times per claim (the first run cost $0.07; capped at ${MAX_COST_USD:.2f}). "
               "Re-run with --paid to confirm.", file=sys.stderr)
         return 2
-    return do_run(args.claim_id, args.db, args.queue)
+    return do_run(args.claim_id, args.db, args.queue, prompt_version=args.prompt)
 
 
-def do_run(claim_id: str, db: Path | None, queue_path: Path | None, rejected: dict | None = None) -> int:
+def do_run(claim_id: str, db: Path | None, queue_path: Path | None, rejected: dict | None = None,
+           prompt_version: str | None = None) -> int:
     from .agent import FatalToolError, TriageRun
     from .approvals import ProposalQueue
     from .tools.base import open_store
@@ -319,7 +325,8 @@ def do_run(claim_id: str, db: Path | None, queue_path: Path | None, rejected: di
     conn = open_store(db)
     queue = ProposalQueue(queue_path)
     try:
-        r = TriageRun(claim_id, conn=conn, policy_client=ProjectOnePolicy(), queue=queue, rejected=rejected).run()
+        r = TriageRun(claim_id, conn=conn, policy_client=ProjectOnePolicy(), queue=queue, rejected=rejected,
+                      prompt_version=prompt_version).run()
     except FatalToolError as e:
         print(f"run stopped: {e}", file=sys.stderr)
         return 1
@@ -341,8 +348,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd == "data" and args.data_cmd == "generate":
         from .data.generate import generate
 
-        seed = args.seed if args.seed is not None else (7 if args.mix == "training" else 11)
-        tag = f"seed{seed}" if args.mix == "training" else f"heldout-seed{seed}"
+        seed = args.seed if args.seed is not None else {"training": 7, "heldout": 11, "heldout2": 13}[args.mix]
+        tag = f"seed{seed}" if args.mix == "training" else f"{args.mix}-seed{seed}"
         db = args.db or Path(f"data/claims-{tag}.sqlite")
         labels = args.labels or Path(f"evals/drafts/labels-{tag}.jsonl")
         summary = generate(seed, db, labels, n_claims=args.claims, mix=args.mix)

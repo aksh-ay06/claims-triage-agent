@@ -239,3 +239,32 @@ def test_tool_definitions_are_stable():
     assert json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
     propose = next(t for t in a if t["name"] == "propose_action")
     assert propose["input_schema"]["required"] == ["claim_id", "action", "rationale", "evidence", "confidence"]
+
+
+@pytest.mark.parametrize("version,marker", [("triage-v1", "rather than reading everything"),
+                                            ("triage-v2", "don't pick a side")])
+def test_prompt_version_is_sent_and_logged(world, tmp_path, version, marker):
+    api = ScriptedAPI(text_turn(), text_turn())
+    run, _, _ = make_run(world, api, "dup_exact", tmp_path, prompt_version=version)
+    r = run.run()
+    first = api.requests[0]
+    system = first["system"] if isinstance(first["system"], str) else " ".join(b["text"] for b in first["system"])
+    assert marker in system and r.prompt_version == version
+    assert json.loads((tmp_path / "runs.jsonl").read_text(encoding="utf-8").splitlines()[-1])["prompt_version"] == version
+
+
+def test_unknown_prompt_version_is_refused(world, tmp_path):
+    with pytest.raises(ValueError, match="unknown prompt version"):
+        make_run(world, ScriptedAPI(), "dup_exact", tmp_path, prompt_version="triage-v9")
+
+
+def test_v2_differs_from_v1_only_by_the_three_fixes():
+    from claims_triage.agent import load_prompt
+    v1, v2 = load_prompt("triage-v1"), load_prompt("triage-v2")
+    import difflib
+    diff = [d for d in difflib.ndiff(v1.splitlines(), v2.splitlines()) if d[:1] in "+-"]
+    removed = [d[2:].strip() for d in diff if d.startswith("-")]
+    assert removed == ["and dates rather than reading everything.",  # fix 2 rewrites this line
+                       "example when no NCD decides the question and the local contractor's policy applies."]  # fix 3
+    for added in ("without a service filter", "is missing documentation, not evidence", "don't pick a side"):
+        assert added in v2 and added not in v1

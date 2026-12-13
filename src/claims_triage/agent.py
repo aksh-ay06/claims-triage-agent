@@ -32,8 +32,17 @@ from .tools import base, claims, policy, provider
 from .tools.propose import check_proposal
 
 ROOT = Path(__file__).resolve().parents[2]
-PROMPT_VERSION = "triage-v1"
-SYSTEM_PROMPT = (ROOT / "prompts" / f"{PROMPT_VERSION.replace('-', '_')}.md").read_text(encoding="utf-8")
+PROMPT_VERSION = "triage-v1"  # the default; triage-v2 is chosen with --prompt or TRIAGE_PROMPT
+PROMPT_VERSIONS = ("triage-v1", "triage-v2")
+
+
+def load_prompt(version: str) -> str:
+    if version not in PROMPT_VERSIONS:
+        raise ValueError(f"unknown prompt version {version!r}; one of {PROMPT_VERSIONS}")
+    return (ROOT / "prompts" / f"{version.replace('-', '_')}.md").read_text(encoding="utf-8")
+
+
+SYSTEM_PROMPT = load_prompt(PROMPT_VERSION)
 DEFAULT_MODEL = "claude-opus-5-5"
 DEFAULT_EFFORT = "medium"
 MAX_STEPS = 12  # model replies per run
@@ -103,7 +112,7 @@ class TriageRun:
     def __init__(self, claim_id: str, *, conn: sqlite3.Connection, policy_client: policy.PolicyClient,
                  queue: ProposalQueue, client=None, model: str | None = None, effort: str | None = None,
                  max_steps: int = MAX_STEPS, max_cost_usd: float = MAX_COST_USD, log_path: Path | None = RUN_LOG,
-                 rejected: dict | None = None):
+                 rejected: dict | None = None, prompt_version: str | None = None):
         """rejected: a proposal a reviewer rejected for this claim (its action and the reviewer's note);
         the rerun starts from that feedback."""
         self.claim_id = claim_id
@@ -114,6 +123,8 @@ class TriageRun:
         self.client = client
         self.model = model or os.environ.get("TRIAGE_MODEL") or DEFAULT_MODEL
         self.effort = effort or os.environ.get("TRIAGE_EFFORT") or DEFAULT_EFFORT
+        self.prompt_version = prompt_version or os.environ.get("TRIAGE_PROMPT") or PROMPT_VERSION
+        self.system_prompt = load_prompt(self.prompt_version)
         self.max_steps = max_steps
         self.max_cost_usd = max_cost_usd
         self.log_path = log_path
@@ -123,7 +134,8 @@ class TriageRun:
         self.proposal: Proposal | None = None
         self.queued: dict | None = None
         self.fatal: Exception | None = None
-        self.result = RunResult(self.run_id, claim_id, "error", None, None, 0, model=self.model, effort=self.effort)
+        self.result = RunResult(self.run_id, claim_id, "error", None, None, 0, model=self.model, effort=self.effort,
+                                prompt_version=self.prompt_version)
 
     # ------------------------------------------------------------ tools
 
@@ -255,7 +267,7 @@ class TriageRun:
             runner = client.beta.messages.tool_runner(
                 model=self.model,
                 max_tokens=16000,
-                system=SYSTEM_PROMPT,
+                system=self.system_prompt,
                 tools=tools,
                 messages=list(history),
                 max_iterations=self.max_steps - self.result.steps,

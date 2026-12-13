@@ -334,3 +334,48 @@ scaffold; the decisions are mine.
   - send contradictory clinical documentation to clinical review.
 
   Any v2 result would need a fresh held-out set, since this one has now been seen.
+
+## 2026-12-13: triage-v2 and a second held-out set to score it (Claude drafted it)
+
+- **The prompt** (`prompts/triage_v2.md`) is v1 plus the three fixes from the held-out misses,
+  each written as a general rule. A test pins the diff to these three changes:
+  - **History:** filter by service for frequency limits and duplicates, but when a criterion could
+    be met by something recorded elsewhere, read the member's whole history and check the
+    diagnoses on other claims. v1's own "filter by service_code" line is what led CLM-000379 to
+    miss the hypertension visits.
+  - **Missing documentation:** an empty field or an unmentioned criterion is missing documentation,
+    not evidence the criterion is unmet. Deny only when what's on file rules coverage out.
+  - **Contradictions:** when the clinical documentation contradicts itself on a deciding fact, name
+    it and route to clinical review; don't pick a side.
+- **v1 stays the default** for `triage run` and `triage eval` until v2 has been scored.
+  `--prompt triage-v2` (or `TRIAGE_PROMPT`) selects it, and the run log and eval config record
+  which version ran.
+- **The second held-out set, which I chose** (Claude asked), uses new hard scenarios rather than a
+  new seed of the old ones. Since the fixes target the first set's scenarios, re-running those would
+  flatter v2. `--set heldout2` (seed 13) builds 30 claims:
+  - **16 new hard claims** (8 types, 2 each), testing each principle in a form neither prompt was
+    written from:
+    - *Missing documentation:* no resting oxygen reading, request records (240.2). First acupuncture
+      visit with no chronicity documented, request records (30.3.3).
+    - *Over-correction twin:* the intake note says the pain began weeks ago, deny (30.3.3).
+    - *Another record:* the qualifying oximetry is on an earlier office visit, pay (240.2). The
+      improvement note is on the previous paid acupuncture claim, pay (30.3.3).
+    - *Contradictions:* sleep-study AHI field vs its interpretation (240.4); progress-note
+      improvement flag vs its text (30.3.3); oxygen resting field vs its narrative (240.2). All
+      route to clinical review.
+  - **4 earlier scenarios where v2 could over-correct:** oxygen not qualifying (deny), short sleep
+    recording (deny), clean walker (pay), clean acupuncture extension (pay).
+  - **10 standard claims.**
+  - None of the three scenarios the fixes were written from (hypertension on other claims,
+    contradictory walker, AHI 5-14 without symptoms) is in it, and a test checks that.
+- **Rules on the heldout2 drafts:** codes 23%, policy 40% with **9 wrong pays**. The policy tier
+  misses every new hard claim, which a test pins down.
+- **Before the v2 run:** I review and commit `evals/heldout2.jsonl`, the same rule as before. The
+  runner treats any set named `heldout*` as reviewed-only, whole-set and run once. A fair
+  comparison runs v1 on heldout2 as well: that's a second run of the same set, which the guard
+  refuses. I need to decide that before the first heldout2 run.
+- **Possible judgment calls in the drafts:**
+  - Request records rather than route when the resting oxygen reading is missing.
+  - Request records rather than deny when chronicity is undocumented. A low back pain code
+    without G89.29 could be read either way.
+  - Clinical review rather than deny for the oxygen contradiction.
