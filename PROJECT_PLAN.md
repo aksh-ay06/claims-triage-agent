@@ -1,6 +1,6 @@
 # Project Plan: Claims Exception Triage Agent
 
-Status: **plan approved 2026-12-06; synthetic data generator and the claims and provider tools built; policy tool, agent and approvals not yet.** Started 2026-12-06.
+Status: **plan approved 2026-12-06; synthetic data generator and all five read tools built; agent and approvals not yet.** Started 2026-12-06.
 
 Project 2 of the portfolio. Project 1,
 [coverage-policy-assistant](https://github.com/aksh-ay06/coverage-policy-assistant), answers
@@ -65,8 +65,8 @@ project targets, which Project 1 left out:
 
 | Tool | Kind | What it returns | Backed by |
 |---|---|---|---|
-| `lookup_coverage(question)` | read | Project 1's answer: `supported`, answer, conditions, verified citations (`NCD 240.4 §B`) | Project 1, in-process |
-| `search_policy(query, k)` | read | ranked NCD chunks, no LLM call, free | Project 1 retriever |
+| `lookup_coverage(question)` | read, **paid** (one Claude call, ~$0.03-0.04) | Project 1's answer: `supported`, answer, conditions, verified citations with NCD ID and section, attempts/downgrade, cost | Project 1, in-process (built) |
+| `search_policy(query, k)` | read, free | ranked NCD excerpts with NCD ID, section and text; no LLM call | Project 1 retriever, hybrid by default (built) |
 | `get_claim(claim_id)` | read | claim header, member age band, lines (dates of service, codes, ICD-10-CM, modifiers, amounts), attachments, exception codes with meanings, submitter notes labelled as untrusted | synthetic claims store (built) |
 | `get_claim_history(member_id, service_code?, since?, until?)` | read | the member's claim lines by date, every status, with counts by service and status; capped at 200 lines | synthetic claims store (built) |
 | `get_provider(npi, member_id?)` | read | specialty, enrollment and participation status, exclusion flag and date, prior auths on file | synthetic provider store (built) |

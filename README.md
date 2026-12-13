@@ -8,7 +8,7 @@ SIU referrals only take effect after a person approves them; the agent has no to
 
 All claims, members and providers are **synthetic**, generated from a fixed seed. No PHI.
 
-> Status: **synthetic data generator and the claims and provider tools built; policy tool, agent and approvals not yet.** The plan is
+> Status: **synthetic data generator and all five read tools built; agent and approvals not yet.** The plan is
 > approved ([PROJECT_PLAN.md](PROJECT_PLAN.md)); the design decisions are in [DECISIONS.md](DECISIONS.md).
 
 ## Quickstart
@@ -22,5 +22,12 @@ uv run triage data generate --seed 7   # data/claims-seed7.sqlite + draft labels
 uv run triage show claim CLM-000350
 uv run triage show history MBR-00127 --service ACUP-VISIT --since 2026-01-01
 uv run triage show provider <npi> [--member MBR-00127]
-# later: uv sync --extra llm --extra policy   (Project 1 must be checked out at ../coverage-policy-assistant)
+
+# policy tools need Project 1 checked out at ../coverage-policy-assistant with its chunks built
+uv sync --extra policy                         # pulls Project 1 and CPU torch
+uv run triage show policy "bathtub seats"      # free: retrieval only (~35 s to load the index)
+uv run triage show coverage "Is CPAP covered for an AHI of 8?" --paid   # paid: one Claude call
 ```
+
+Tests for Project 1 in-process (`tests/test_policy_p1.py`) use a fake Anthropic client, so they
+make no API calls; they take ~35 s to load the index and are skipped without the `policy` extra.

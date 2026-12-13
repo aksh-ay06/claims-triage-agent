@@ -32,6 +32,12 @@ def build_parser() -> argparse.ArgumentParser:
     prov = show_sub.add_parser("provider")
     prov.add_argument("npi")
     prov.add_argument("--member")
+    pol = show_sub.add_parser("policy", help="search the NCD text through Project 1 (free, local)")
+    pol.add_argument("query")
+    pol.add_argument("-k", type=int, default=5)
+    cov = show_sub.add_parser("coverage", help="cited coverage answer through Project 1 (paid: one Claude call)")
+    cov.add_argument("question")
+    cov.add_argument("--paid", action="store_true", help="confirm the paid Claude call (about $0.03-0.04)")
 
     run = sub.add_parser("run", help="triage one pended claim (paid: calls Claude)")
     run.add_argument("claim_id")
@@ -52,6 +58,8 @@ def show(args) -> int:
     from .tools.claims import get_claim, get_claim_history
     from .tools.provider import get_provider
 
+    if args.show_cmd in ("policy", "coverage"):
+        return show_policy(args)
     conn = open_store(args.db)
     try:
         if args.show_cmd == "claim":
@@ -65,6 +73,27 @@ def show(args) -> int:
         return 1
     finally:
         conn.close()
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+def show_policy(args) -> int:
+    from .tools.base import ToolError
+    from .tools.policy import PolicyUnavailable, ProjectOnePolicy, lookup_coverage, search_policy
+
+    if args.show_cmd == "coverage" and not args.paid:
+        print("lookup_coverage makes one paid Claude call (about $0.03-0.04). Re-run with --paid to confirm.",
+              file=sys.stderr)
+        return 2
+    policy = ProjectOnePolicy()
+    try:
+        if args.show_cmd == "policy":
+            out = search_policy(policy, args.query, args.k)
+        else:
+            out = lookup_coverage(policy, args.question)
+    except (ToolError, PolicyUnavailable) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
     print(json.dumps(out, indent=2))
     return 0
 

@@ -71,3 +71,20 @@ scaffold; the decisions are mine.
 - **Read-only by construction:** the connection is opened `mode=ro`; a test checks that a write fails.
 - **I'd change it if:** the agent miscounts dated lines in the eval; then a windowed count
   (`since`/`until` already exist) or a count-only mode is the next step.
+
+## 2026-12-12: The policy tools wrap Project 1's pipeline unchanged (Claude drafted them)
+
+- **What:** `lookup_coverage` runs Project 1's `/ask` path in-process: hybrid retrieval, rules
+  expansion, Claude with structured output, the verbatim citation check, one retry, downgrade to
+  unsupported. `search_policy` is its retriever only, free. Both sit behind a `PolicyClient`
+  interface, so the agent and its tests never import Project 1 directly.
+- **Why both:** a free search lets the agent read the exact wording (the DME list rows) without
+  paying for an answer; the paid lookup carries Project 1's guarantee that every quote is in the policy.
+- **No new grounding logic here:** the citation check is Project 1's. Its held-out numbers carry
+  over only for questions shaped like Project 1's; the agent's questions are new, so the triage
+  eval has to measure grounding again.
+- **Cost:** the lookup returns its own cost, so the agent's per-claim cost limit can count it.
+  Project 1's request log goes to this project's `logs/policy-requests.jsonl`.
+- **Known limit:** Project 1 finds its prompts and chunks relative to its own source tree. That
+  works with the editable path dependency, not with a plain git dependency in CI; CI will skip
+  the Project 1 tests until Project 1 packages its prompts or CI checks both repos out side by side.
