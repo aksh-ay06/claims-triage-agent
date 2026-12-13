@@ -229,7 +229,9 @@ def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", s.lower())
 
 
-def _check_policy(item: ItemCheck, raw: dict[str, str]) -> None:
+def _check_policy(item: ItemCheck, raw: dict[str, str], record_nums: set[str] = frozenset()) -> None:
+    """record_nums: numbers in the records the agent could read. A policy fact may restate the claim's
+    own readings ("not met by 89/91/92%"); those count as a loose ref, not as a misquoted NCD."""
     if not raw:
         return
     texts = {k: _norm(v) for k, v in raw.items()}
@@ -239,7 +241,8 @@ def _check_policy(item: ItemCheck, raw: dict[str, str]) -> None:
     for x in dict.fromkeys(_policy_numbers(QUOTE.sub(" ", item.fact), cited)):
         label = f"num:{x}"
         item.atoms.append(label)
-        (item.cited if x in cited_nums else item.elsewhere if x in all_nums else item.missing).append(label)
+        found_elsewhere = x in all_nums or f"num:{x}" in record_nums
+        (item.cited if x in cited_nums else item.elsewhere if found_elsewhere else item.missing).append(label)
     quotes = [q for q in QUOTE.findall(item.fact) if len(q.split()) >= 3]
     for q in quotes:
         parts = [p for p in re.split(r"\.\.\.|…", q) if len(_norm(p)) >= 8]
@@ -283,7 +286,7 @@ def check_evidence(conn: sqlite3.Connection, claim_id: str, evidence: list[dict]
     for e in evidence:
         item = ItemCheck(e.get("source", ""), e.get("ref", ""), e.get("fact", ""))
         if item.source == "policy":
-            _check_policy(item, raw)
+            _check_policy(item, raw, {a for a in wide if a.startswith("num:")})
         else:
             cited_records = recs.cited(item.source, item.ref)
             here = record_atoms(cited_records)

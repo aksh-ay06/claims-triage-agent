@@ -241,7 +241,31 @@ def test_rules_miss_every_new_fine_print_claim(heldout3):
     conn, labels = heldout3
     for lab in labels:
         got = triage(conn, lab["claim_id"], "policy").action
-        if lab["variant"].startswith("h3_") or lab["variant"] in ("hard_cpap_htn_in_history", "h2_acup_acute_documented"):
+        settled_by_background = any("(background claim)" in f for f in lab["key_facts"])  # CLM-000334
+        if (lab["variant"].startswith("h3_") or settled_by_background
+                or lab["variant"] in ("hard_cpap_htn_in_history", "h2_acup_acute_documented")):
             assert got != lab["gold_action"], lab["variant"]
         else:  # standard claims, and the short-recording pair now that the rule has the event floor
             assert got == lab["gold_action"], lab["variant"]
+
+
+# ---- background claims must not contradict a label (found 2026-12-13: heldout3 CLM-000334)
+
+from claims_triage.data.generate import CPAP_5_14_NO_CRITERIA, QUALIFYING_DX  # noqa: E402
+
+
+@pytest.mark.parametrize("seed,mix", [(7, "training"), (11, "heldout"), (13, "heldout2"), (17, "heldout3")])
+def test_no_label_contradicts_a_qualifying_diagnosis_on_a_paid_claim(tmp_path, seed, mix):
+    generate(seed, tmp_path / "c.sqlite", tmp_path / "l.jsonl", mix=mix)
+    conn = sqlite3.connect(tmp_path / "c.sqlite")
+    try:
+        for lab in load_labels(tmp_path / "l.jsonl"):
+            if lab["variant"] not in CPAP_5_14_NO_CRITERIA:
+                continue
+            member = conn.execute("SELECT member_id FROM claims WHERE claim_id = ?", (lab["claim_id"],)).fetchone()[0]
+            dx = conn.execute("SELECT l.icd10 FROM claims c JOIN claim_lines l USING (claim_id) WHERE c.member_id = ? "
+                              "AND c.claim_id != ? AND c.status = 'paid'", (member, lab["claim_id"])).fetchall()
+            qualifies = any(d.startswith(QUALIFYING_DX) for (codes,) in dx for d in json.loads(codes))
+            assert lab["gold_action"] == ("recommend_pay" if qualifies else "request_records"), lab["claim_id"]
+    finally:
+        conn.close()

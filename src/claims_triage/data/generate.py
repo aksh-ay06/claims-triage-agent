@@ -1019,6 +1019,28 @@ def add_background(w: World, target_total: int) -> None:
         w.history(m, prov, prov, ctype, [Line(d, code, dx) for d in dates], status=status)
 
 
+# Scenarios whose gold assumes no qualifying comorbidity anywhere in the member's records. Background
+# claims are random, so one can land a paid hypertension (or heart disease, stroke) diagnosis on the
+# member. Under the reviewed rule, a qualifying diagnosis on a paid claim is documented (see
+# hard_cpap_htn_in_history), so such a claim becomes a pay. Found 2026-12-13 on heldout3 CLM-000334.
+CPAP_5_14_NO_CRITERIA = {"mn_cpap_mid_ahi_no_symptoms", "hard_cpap_short_mid_tier"}
+QUALIFYING_DX = ("I10", "I20", "I21", "I22", "I23", "I24", "I25", "I63", "I69.3", "Z86.73")
+
+
+def relabel_settled_by_background(w: World) -> None:
+    for lb in w.labels:
+        if lb.variant not in CPAP_5_14_NO_CRITERIA:
+            continue
+        hits = [(c, ln) for c in w.claims if c.member_id == lb.claim.member_id and c is not lb.claim
+                and c.status == "paid" for ln in c.lines if any(d.startswith(QUALIFYING_DX) for d in ln.icd10)]
+        if hits:
+            c, ln = hits[0]
+            lb.gold_action = "recommend_pay"
+            lb.key_facts = lb.key_facts + [
+                f"but a paid {ln.service_code} on {ln.dos.isoformat()} carries {', '.join(ln.icd10)} for the member "
+                "(background claim): a qualifying comorbidity on a paid claim counts as documented, so pay"]
+
+
 def add_prior_auths(w: World, n: int = 15) -> None:
     for i in range(n):
         m = w.rng.choice(w.members)["member_id"]
@@ -1048,6 +1070,7 @@ def build(seed: int, n_claims: int = 400, n_members: int = 200, mix: str = "trai
             else:
                 builder(w, sid, variant)
     add_background(w, n_claims)
+    relabel_settled_by_background(w)
     add_prior_auths(w)
     # Claim IDs are assigned after a shuffle, so ID order says nothing about scenario order.
     order = list(range(len(w.claims)))

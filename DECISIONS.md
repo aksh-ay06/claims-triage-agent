@@ -578,3 +578,62 @@ scaffold; the decisions are mine.
 - **Recorded in `evals/heldout3.jsonl`.** Each judgment call carries its `review_decision`, and the
   tests check the file still matches a fresh seed-17 generation. The eval now accepts the set:
   estimate $1.86 a run with triage-v2. Each prompt version gets one run on it.
+
+## 2026-12-13: heldout3 (each prompt run once): v2 93%, v1 73%, rules 60%
+
+- **Runs:** v2 and then v1 on the reviewed heldout3 labels (Opus 5.5, effort medium). Results are in
+  `evals/results/2026-12-13-heldout3-triage-v{1,2}-claude-opus-5-5-medium/`.
+
+  | | accuracy | wrong pay | wrong deny | clean not paid | hard claims |
+  |---|---|---|---|---|---|
+  | **triage-v2** | **93% (28/30)** | 1 | 0 | 0% | **15/16** |
+  | triage-v1 | 73% (22/30) | 3 | 3 | 25% | 9/16 |
+  | rules: policy table | 60% (18/30) | 7 | 0 | 75% | - |
+  | rules: codes | 13% (4/30) | 0 | 0 | 100% | - |
+
+  - **The new fine-print criteria** (`h3_`), which neither prompt mentions: v2 9/10, v1 6/10.
+    Pregnancy and Group II were right under both. The criterion found in another claim's note is
+    where they part: v1 paid both metastasis claims and one surgery claim.
+  - **Short-recording pair:** v2 4/4. v1 got 2/4: it denied both mid-tier claims, the same choice it
+    made on CLM-000330.
+  - **Other checks:** both called every required tool and cited the gold NCD 19/19, with no
+    integrity violations. Cost $2.00 (v2) and $1.91 (v1).
+- **v2's two misses:**
+  - **CLM-000212** (after lumbar surgery): it saw the paid disc replacement but didn't open the
+    surgeon's follow-up claim, where the note ties the pain to the surgery. So it asked for records.
+    The other surgery claim, CLM-000060, it got right. This is a real miss.
+  - **CLM-000334** (`mn_cpap_mid_ahi_no_symptoms`, gold request records): v2 paid, citing a paid
+    office visit coded I10 for the member. **The label is wrong, not v2.** The generator adds
+    background office visits with I10 to random members, and one landed on this member. By my own
+    rule ("hypertension on paid claims counts as documented hypertension"), the gold should be pay.
+    I checked every CPAP scenario in all four sets: this is the only leak that changes a label. In
+    heldout2, CLM-000321 also has a background I10 visit, but its AHI is below 5, so the label holds.
+  - **Corrected for CLM-000334,** v2 would be 97% (29/30) with no wrong pays, and v1 stays 73% (it
+    denied the claim). The label file is unchanged until I decide.
+- **Evidence-fact check:** the run's summary reports 1 mismatch for v2: a policy fact restating the
+  claim's own readings ("not met by 89/91/92%"). That was a checker bug, now fixed (record numbers
+  restated in a policy fact count as a loose ref). `triage check-evidence` gives 0 mismatches for all
+  seven runs.
+
+## 2026-12-13: CLM-000334's label corrected after the run; generator guard added
+
+- **My decision:** correct CLM-000334 to pay. This isn't a change of judgment after seeing the result.
+  The label contradicted a rule I'd already set: hypertension on a paid claim counts as documented.
+  The generator produced it without knowing a background claim had settled it. The label file
+  records the correction in its `label_status`.
+- **Rescored on the corrected labels:**
+
+  | | accuracy | wrong pay | wrong deny |
+  |---|---|---|---|
+  | **triage-v2** | **97% (29/30)** | **0** | 0 |
+  | triage-v1 | 73% (22/30) | 3 | 3 |
+  | rules: policy table | 57% (17/30) | 7 | 0 |
+
+  v2's one remaining miss is CLM-000212: it didn't open the surgeon's follow-up note. v1 denied
+  CLM-000334, so its score doesn't change. The rules table asked for records, so it loses one.
+  The result folders keep the summaries as run, against the old label.
+- **Generator guard:** after the background claims are added, `relabel_settled_by_background` checks
+  each "AHI 5-14, no symptoms" scenario. If the member has a paid claim with a qualifying diagnosis
+  (hypertension, ischemic heart disease, stroke), its gold becomes pay, with the fact added. That
+  changes only CLM-000334: the training, heldout and heldout2 labels and all four databases
+  regenerate unchanged. A test checks this for all four sets.

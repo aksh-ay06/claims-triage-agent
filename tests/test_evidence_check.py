@@ -124,3 +124,11 @@ def test_atoms():
     assert {"date:2026-11-03", "money:1134.56", "num:9.5", "num:86", "code:E0601", "code:G47.33",
             "code:ACUP-VISIT", "id:1234567890", "num:410.27"} <= set(a)
     assert "num:240.4" not in a
+
+
+def test_policy_fact_restating_the_claims_readings_is_not_a_mismatch(world):
+    conn, labels, chunks = world
+    cid, _line, _att_id, study, _npi = cpap(conn, labels)
+    c = one(conn, cid, {"source": "policy", "ref": "NCD 240.4",
+                        "fact": f"requires AHI >= 15; not met by the study's AHI of {study['ahi']}"}, chunks)
+    assert c.verdict == "loose_ref" and f"num:{float(study['ahi']):g}" in c.elsewhere
