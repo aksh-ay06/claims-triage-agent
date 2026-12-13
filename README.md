@@ -8,7 +8,7 @@ SIU referrals only take effect after a person approves them; the agent has no to
 
 All claims, members and providers are **synthetic**, generated from a fixed seed. No PHI.
 
-> Status: **data generator, read tools, agent loop, approvals, rules baseline, held-out set and eval runner built; labels reviewed; held-out: v1 83% vs rules 47%; second held-out set: v2 97%, v1 67%, rules 40%; third: v2 97%, v1 73%, rules 57% (see DECISIONS.md).** The plan is
+> Status: **data generator, read tools, agent loop, approvals, rules baseline, held-out set and eval runner built; labels reviewed; held-out: v1 80% vs rules 47%; second held-out set: v2 97%, v1 67%, rules 40%; third: v2 97%, v1 73%, rules 57%; fourth: v2 100%, v1 67%, rules 53% (labels corrected after the runs) (see DECISIONS.md).** The plan is
 > approved ([PROJECT_PLAN.md](PROJECT_PLAN.md)); the design decisions are in [DECISIONS.md](DECISIONS.md).
 
 ## Quickstart

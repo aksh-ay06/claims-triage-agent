@@ -42,6 +42,7 @@ ACUP_ALLOWED_SPECIALTIES = {"internal_medicine", "physical_medicine", "nurse_pra
                             "orthopedic_surgery", "neurosurgery"}
 ACUP_COURSE, ACUP_ANNUAL_MAX = 12, 20  # 12 visits in 90 days; 8 more with improvement; 20 a year
 CPAP_AHI_ALONE, CPAP_AHI_WITH_SYMPTOMS = 15, 5  # NCD 240.4: AHI >= 15, or 5-14 with symptoms/comorbidity
+SUPPLY_NEEDS_DEVICE = {"A7030": "E0601"}  # a CPAP mask is payable only as a supply for a covered device
 CPAP_MIN_HOURS = 2  # under 2 hours of sleep, the events must reach what a 2-hour period needs
 NON_COVERED_ITEMS = {"E0240": "NCD 280.1: bathtub seats are comfort or convenience items"}
 COMMODE = "E0163"  # NCD 280.1: covered only if the patient is confined to bed or room
@@ -81,6 +82,14 @@ def triage(conn: sqlite3.Connection, claim_id: str, tier: str = "policy") -> Dec
             return d(Action.RECOMMEND_DENY, "dup.prior_paid",
                      f"identical claim already paid: {[p['claim_id'] for p in prior if p['status'] == 'paid']}")
         if prior and len(c.codes) == 1:
+            # Both tiers (added 2026-12-13; structured fields only): a CPAP mask needs a covered device;
+            # none on file is missing documentation, so records.
+            if any(ln["service_code"] in SUPPLY_NEEDS_DEVICE for ln in c.lines):
+                missing = [dev for ln in c.lines if (dev := SUPPLY_NEEDS_DEVICE.get(ln["service_code"]))
+                           and not c.member_has_service(dev)]
+                if missing:
+                    return d(Action.REQUEST_RECORDS, "supply.no_device",
+                             f"not a duplicate, but no {missing[0]} device on file for this supply")
             return d(Action.RECOMMEND_PAY, "dup.prior_not_paid",
                      f"identical prior claims were {sorted({p['status'] for p in prior})}, none paid")
         if not prior:
@@ -212,6 +221,12 @@ class _Claim:
                  line["service_code"], line["dos"], line["billed_amount"])):
                 out[r["claim_id"]] = dict(r)
         return list(out.values())
+
+    def member_has_service(self, service_code: str) -> bool:
+        return self.conn.execute(
+            "SELECT 1 FROM claims c JOIN claim_lines l USING (claim_id) WHERE c.member_id = ? AND c.claim_id != ? "
+            "AND l.service_code = ? LIMIT 1", (self.header["member_id"], self.header["claim_id"], service_code)
+        ).fetchone() is not None
 
     def paid_lines(self, service_code: str, before: date) -> list[date]:
         rows = self.conn.execute(

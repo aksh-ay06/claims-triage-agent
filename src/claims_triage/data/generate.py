@@ -1217,6 +1217,29 @@ def relabel_settled_by_background(w: World) -> None:
                 "(background claim): a qualifying comorbidity on a paid claim counts as documented, so pay"]
 
 
+# A CPAP mask is payable only as a supply for a covered CPAP device. The duplicate scenarios can bill a
+# mask (A7030) for a member with no device on file; once the duplicate is cleared, the device may just
+# predate the records here, so it's missing documentation: request records (decided 2026-12-13, after
+# v2's heldout4 miss on CLM-000001). Duplicates of a paid claim stay denied.
+SUPPLY_NEEDS_DEVICE = {"A7030": "E0601"}
+
+
+def relabel_supply_without_device(w: World) -> None:
+    for lb in w.labels:
+        if lb.variant != "clean_dup_prior_voided":
+            continue
+        supply = next((ln.service_code for ln in lb.claim.lines if ln.service_code in SUPPLY_NEEDS_DEVICE), None)
+        if supply is None:
+            continue
+        device = SUPPLY_NEEDS_DEVICE[supply]
+        if any(ln.service_code == device for c in w.claims if c.member_id == lb.claim.member_id for ln in c.lines):
+            continue
+        lb.kind, lb.gold_action, lb.gold_ncd_ids = "missing_docs", "request_records", ["240.4"]
+        lb.key_facts = lb.key_facts + [
+            f"but no {device} (CPAP device) or sleep study is on file for the member; a mask is payable only as "
+            "a supply for a covered device, which may predate these records, so request records"]
+
+
 def add_prior_auths(w: World, n: int = 15) -> None:
     for i in range(n):
         m = w.rng.choice(w.members)["member_id"]
@@ -1247,6 +1270,7 @@ def build(seed: int, n_claims: int = 400, n_members: int = 200, mix: str = "trai
                 builder(w, sid, variant)
     add_background(w, n_claims)
     relabel_settled_by_background(w)
+    relabel_supply_without_device(w)
     add_prior_auths(w)
     # Claim IDs are assigned after a shuffle, so ID order says nothing about scenario order.
     order = list(range(len(w.claims)))

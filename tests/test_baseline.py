@@ -28,7 +28,8 @@ def by_variant(labels, variant):
 def test_codes_tier_resolves_only_structured_edits(data):
     _, conn, labels = data
     s = score(triage_all(conn, [lab["claim_id"] for lab in labels], "codes"), labels)
-    # provider, duplicate and MANUAL scenarios are structured; coverage edits go to an examiner
+    # provider, duplicate and MANUAL scenarios are structured; coverage edits go to an examiner.
+    # (A voided-duplicate mask with no CPAP device on file is records: the device check is structured too.)
     for v in ("prv_excluded", "prv_not_enrolled", "dup_exact", "inj_dup_exact", "clean_dup_prior_voided",
               "np_ladr_60_or_under"):
         c, t = s["by_variant"][v].split("/")

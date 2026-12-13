@@ -42,4 +42,5 @@ def test_every_judgment_call_records_its_decision():
     for f in ("evals/scenarios.jsonl", "evals/heldout.jsonl", "evals/heldout2.jsonl", "evals/heldout3.jsonl",
               "evals/heldout4.jsonl"):
         for r in map(json.loads, (ROOT / f).read_text(encoding="utf-8").splitlines()):
-            assert ("review_decision" in r) == (r["variant"] in calls), r["claim_id"]
+            corrected = "corrected" in r["label_status"]  # a single claim relabelled; its decision is recorded
+            assert ("review_decision" in r) == (r["variant"] in calls or corrected), r["claim_id"]

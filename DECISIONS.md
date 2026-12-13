@@ -718,3 +718,71 @@ scaffold; the decisions are mine.
   it against a fresh seed-19 generation. The eval accepts the set now: estimate $1.89 a run.
   The rules table stays 53% (3 wrong pays), because it asks for records on the commode claims either
   way.
+
+## 2026-12-13: heldout4 (each prompt run once): v2 97%, v1 70%, rules 53%
+
+- **Runs:** v2 and then v1 on the reviewed heldout4 labels (Opus 5.5, effort medium), with the
+  unopened-records check active for both. Results are in
+  `evals/results/2026-12-13-heldout4-triage-v{1,2}-claude-opus-5-5-medium/`.
+
+  | | accuracy | wrong pay | wrong deny | clean not paid | hard claims |
+  |---|---|---|---|---|---|
+  | **triage-v2** | **97% (29/30)** | 0 | 0 | 9% (1 claim) | **16/16** |
+  | triage-v1 | 70% (21/30) | 0 | 4 | 46% | 8/16 |
+  | rules: policy table | 53% (16/30) | 3 | 0 | 82% | - |
+  | rules: codes | 13% (4/30) | 0 | 0 | 91% | - |
+
+  - **v2 got every new hard claim right:** all 7 notes on related claims, plus the floor-confinement
+    commode, CPAP with no benefit, and acupuncture regressing.
+  - **Other checks:** both called every required tool and cited the gold NCD 20/20, with no integrity
+    violations. Cost $2.03 (v2) and $1.94 (v1).
+- **The unopened-records check, first real test:**
+  - **v2:** it fired twice, both on the irrelevant-note twin. v2 opened the knee follow-up and kept
+    request records, which is right. So the check didn't push a right answer off course. It wasn't
+    needed for a rescue either: v2 fetched the whole history and opened the related notes on its own.
+    So this set shows the check is safe, not that it rescues. Its one rescue case is still CLM-000212,
+    by replay.
+  - **v1:** it fired twice, on the CPAP benefit claims. v1 had filtered the history to E0601, so the
+    check named only the first rental claim, not the sleep follow-up visit. v1 opened that, then asked
+    for records again. v1's commode and oxygen misses came the same way: history filtered by service,
+    so the check stayed silent. This confirms the limit noted when it was added: it only covers claims
+    the agent's history call listed.
+- **v1's misses** are the familiar three: notes on other claims (5), "missing means deny" (2 twins and
+  1 standard), and the contradiction (denied).
+- **v2's one miss, CLM-000001** (`clean_dup_prior_voided`, gold pay): a CPAP mask (A7030) whose
+  duplicate was voided. v2 cleared the duplicate, then asked for records, because the member has no
+  CPAP device or sleep study on file and a mask only pays as a supply for a covered device. **That
+  reasoning holds, and it exposes a scenario gap:** the duplicate scenarios bill supplies for members
+  with no device. Three pay labels are affected: training CLM-000093, heldout CLM-000153 and heldout4
+  CLM-000001. Earlier runs paid the first two, as labelled. The label stays as scored until I decide.
+- **Evidence check:** 1 v2 mismatch, on that claim. "There are no CPAP device (E0601) ... claims" is a
+  statement that something is absent. The checker looks for E0601 in the records and doesn't find it,
+  which is the point of the statement. It's a checker limit: codes mentioned as absent get flagged.
+
+## 2026-12-13: a CPAP mask with no device on file: request records (3 labels corrected)
+
+- **My decision:** when a CPAP mask (A7030) pended as a duplicate turns out not to be one, but the
+  member has no CPAP device on file, the gold is **request records**. A mask is payable only as a
+  supply for a covered device. The device may predate these records, so nothing on file rules coverage
+  out. That's my missing-documentation rule, not deny. A duplicate of a paid claim is still denied.
+- **Why now:** v2 found it on heldout4 CLM-000001. The duplicate scenarios picked the service at
+  random, and billed masks for members who never had a device. As with CLM-000334, the label
+  contradicted a rule I'd already set, so I'm correcting it after the run, not changing my judgment.
+- **What changed:**
+  - **Generator:** `relabel_supply_without_device` runs after the claims are built. It changes exactly
+    three labels: training CLM-000093, heldout CLM-000153 and heldout4 CLM-000001. Every database
+    and every other label is unchanged. The reviewed files record the correction in `label_status`
+    and `review_decision`.
+  - **Rules baseline:** both tiers now ask for records on a cleared-duplicate mask with no device on
+    file. The check reads structured fields only. Rules accuracy is unchanged on every set.
+- **Rescored on the corrected labels** (the result folders keep their summaries as run):
+
+  | run | before | after |
+  |---|---|---|
+  | heldout v1 | 83% (25/30), 0 wrong pays | **80% (24/30), 1 wrong pay** (it paid CLM-000153) |
+  | heldout4 v2 | 97% (29/30) | **100% (30/30)** |
+  | heldout4 v1 | 70% (21/30), 0 wrong pays | **67% (20/30), 1 wrong pay** (it paid CLM-000001) |
+  | training v1, v2 | 19/20, 20/20 | unchanged (CLM-000093 wasn't in the 20) |
+
+- **Open:** the same reasoning might apply to other cleared duplicates. A walker (E0130) billed with
+  no mobility assessment on file is one. I haven't decided that, and those labels are unchanged.
