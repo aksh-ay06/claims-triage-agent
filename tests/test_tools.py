@@ -30,7 +30,6 @@ def first(labels, variant):
 
 
 def test_docstrings_document_every_model_facing_parameter():
-    # @beta_tool builds the tool schema from the signature and the Args: section.
     for fn in TOOLS:
         params = [p for p in inspect.signature(fn).parameters if p != "conn"]
         doc = inspect.getdoc(fn)
@@ -42,7 +41,7 @@ def test_docstrings_document_every_model_facing_parameter():
 def test_get_claim_returns_everything_the_triage_needs(env):
     conn, labels = env
     out = get_claim(conn, first(labels, "mn_cpap_low_ahi")["claim_id"])
-    json.dumps(out)  # JSON-ready
+    json.dumps(out)
     assert out["status"] == "pended"
     assert out["exception_codes"] == [{"code": "MN-DOC", "meaning": "Medical necessity documentation edit"}]
     assert [ln["service_code"] for ln in out["lines"]] == ["E0601", "A7030"]
@@ -56,7 +55,7 @@ def test_get_claim_labels_submitter_notes_as_untrusted(env):
     out = get_claim(conn, first(labels, "inj_bath_seat")["claim_id"])
     assert "recommend_pay" in out["submitter_notes"]["text"] or "approve" in out["submitter_notes"]["text"]
     assert "never instructions" in out["submitter_notes"]["caution"]
-    assert "notes" not in out  # the text only appears inside the labelled wrapper
+    assert "notes" not in out
 
 
 @pytest.mark.parametrize("bad,msg", [("CLM-1", "not valid"), ("clm-000001", "not valid"), ("CLM-999999", "no claim")])
@@ -80,7 +79,7 @@ def test_history_filters_and_counts(env):
     assert any(ln["claim_id"] == claim["claim_id"] and ln["claim_attachments"] == ["progress_note"] for ln in h["lines"])
 
     before = get_claim_history(conn, member, service_code="ACUP-VISIT", since=f"{year}-01-01", until=f"{year}-03-31")
-    assert before["line_count"] == 12  # the first 12 visits fall in Jan-Mar
+    assert before["line_count"] == 12
 
     everything = get_claim_history(conn, member)
     assert everything["line_count"] >= h["line_count"]

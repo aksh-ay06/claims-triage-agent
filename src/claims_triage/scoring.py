@@ -44,9 +44,9 @@ def score(predictions: list[dict], labels: list[dict]) -> dict:
         "n": n,
         "action_accuracy": round(correct / n, 3) if n else None,
         "correct": correct,
-        "wrong_pay": wrong_pay,      # paid when gold says otherwise: money out the door
-        "wrong_deny": wrong_deny,    # denied when gold says otherwise: a member or provider harmed
-        "over_escalation": round(clean_not_paid / clean, 3) if clean else None,  # clean claims not paid
+        "wrong_pay": wrong_pay,
+        "wrong_deny": wrong_deny,
+        "over_escalation": round(clean_not_paid / clean, 3) if clean else None,
         "by_variant": {v: f"{c}/{t}" for v, (c, t) in sorted(by_variant.items())},
         "confusion": {g: dict(sorted(confusion[g].items())) for g in ACTIONS if g in confusion},
         "errors": errors,

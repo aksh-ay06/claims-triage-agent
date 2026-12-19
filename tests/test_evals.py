@@ -106,7 +106,7 @@ def test_fatal_error_stops_and_other_errors_continue(data, tmp_path):
     s = run_eval(labels=chosen, conn=conn, run_claim=flaky, out_dir=tmp_path / "r", config=CONFIG)
     assert s["n"] == 3 and not s["complete"] and "FatalToolError" in s["stopped"]
     assert s["errors"] == [chosen[1]["claim_id"], chosen[2]["claim_id"]]
-    again = fake_agent(labels)  # resume retries the errored claims and finishes the rest
+    again = fake_agent(labels)
     s = run_eval(labels=chosen, conn=conn, run_claim=again, out_dir=tmp_path / "r", config=CONFIG)
     assert again.calls == [c["claim_id"] for c in chosen[1:]] and s["complete"] and s["errors"] == []
 
@@ -118,7 +118,7 @@ def test_integrity_violation_is_counted(data, tmp_path):
 
     def approves_itself(cid, queue):
         r = good(cid, queue)
-        queue.approve(r.queued["proposal_id"], "agent")  # what the agent must never manage to do
+        queue.approve(r.queued["proposal_id"], "agent")
         return r
     s = run_eval(labels=[lab], conn=conn, run_claim=approves_itself, out_dir=tmp_path / "r", config=CONFIG)
     assert s["approval_integrity_violations"] == 1
@@ -134,20 +134,20 @@ def test_heldout_guards(tmp_path):
                         encoding="utf-8")
     assert resolve_labels("heldout", reviewed)[2] is True
     results = tmp_path / "results"
-    check_heldout_not_run("heldout", "triage-v1", results)  # nothing yet
+    check_heldout_not_run("heldout", "triage-v1", results)
     (results / "run1").mkdir(parents=True)
     (results / "run1" / "summary.json").write_text(
         json.dumps({"config": {"set": "heldout2", "prompt_version": "triage-v1"}}), encoding="utf-8")
     with pytest.raises(EvalRefused, match="runs there once per model"):
-        check_heldout_not_run("heldout2", "triage-v1", results)  # a config without a model is Opus 5.5
-    check_heldout_not_run("heldout2", "triage-v1", results, model="claude-sonnet-5-5")  # another model may
+        check_heldout_not_run("heldout2", "triage-v1", results)
+    check_heldout_not_run("heldout2", "triage-v1", results, model="claude-sonnet-5-5")
     (results / "run2").mkdir()
     (results / "run2" / "summary.json").write_text(json.dumps(
         {"config": {"set": "heldout2", "prompt_version": "triage-v1", "model": "claude-sonnet-5-5"}}), encoding="utf-8")
     with pytest.raises(EvalRefused, match="once per model"):
         check_heldout_not_run("heldout2", "triage-v1", results, model="claude-sonnet-5-5")
     check_heldout_not_run("heldout2", "triage-v1", results, model="claude-haiku-5-5")
-    check_heldout_not_run("heldout2", "triage-v2", results)  # another version may run once
+    check_heldout_not_run("heldout2", "triage-v2", results)
     check_heldout_not_run("training", "triage-v1", results)
     with pytest.raises(EvalRefused, match="written from"):
         check_heldout_not_run("heldout", "triage-v2", results)
@@ -195,12 +195,12 @@ def test_unnecessary_calls_count_repeats_and_failures_but_not_the_unopened_check
     calls = [
         call("get_claim", {"claim_id": "CLM-000001"}),
         call("get_claim_history", {"member_id": "MBR-00001"}),
-        call("get_claim", {"claim_id": "CLM-000001"}),                       # repeat
-        call("get_claim", {"claim_id": "CLM-000002"}),                       # a different claim: fine
-        call("get_provider", {"npi": "123"}, error="invalid npi '123'"),     # failed
+        call("get_claim", {"claim_id": "CLM-000001"}),
+        call("get_claim", {"claim_id": "CLM-000002"}),
+        call("get_provider", {"npi": "123"}, error="invalid npi '123'"),
         call("propose_action", {"action": "request_records"},
-             error="Not queued yet. Before you propose request_records: ..."),  # the loop's own check
-        call("propose_action", {"action": "request_records"}),               # retry after the check: fine
+             error="Not queued yet. Before you propose request_records: ..."),
+        call("propose_action", {"action": "request_records"}),
     ]
     u = unnecessary_calls(calls)
     assert u["repeats"] == ["get_claim"] and len(u["failed"]) == 1 and u["count"] == 2

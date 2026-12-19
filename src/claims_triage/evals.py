@@ -32,21 +32,17 @@ from .schemas import CONSEQUENTIAL
 from .scoring import load_labels, score
 
 RESULTS = Path("evals/results")
-DEFAULT_PER_CLAIM_USD = 0.10  # until logs/runs.jsonl has real runs to average
+DEFAULT_PER_CLAIM_USD = 0.10
 DEFAULT_PER_CLAIM_S = 25.0
 
 SETS = {
-    # set -> (claims store, reviewed labels, draft labels)
     "training": (Path("data/claims-seed7.sqlite"), Path("evals/scenarios.jsonl"), Path("evals/drafts/labels-seed7.jsonl")),
     "heldout": (Path("data/claims-heldout-seed11.sqlite"), Path("evals/heldout.jsonl"),
                 Path("evals/drafts/labels-heldout-seed11.jsonl")),
-    # Fresh held-out set for scoring triage-v2: new hard scenarios neither prompt was written from.
     "heldout2": (Path("data/claims-heldout2-seed13.sqlite"), Path("evals/heldout2.jsonl"),
                  Path("evals/drafts/labels-heldout2-seed13.jsonl")),
-    # NCD fine print neither prompt mentions, and the short-recording split (2026-12-13).
     "heldout3": (Path("data/claims-heldout3-seed17.sqlite"), Path("evals/heldout3.jsonl"),
                  Path("evals/drafts/labels-heldout3-seed17.jsonl")),
-    # Related-claim notes (for the unopened-records check) and NCD fine print not used before.
     "heldout4": (Path("data/claims-heldout4-seed19.sqlite"), Path("evals/heldout4.jsonl"),
                  Path("evals/drafts/labels-heldout4-seed19.jsonl")),
 }
@@ -64,7 +60,6 @@ class EvalRefused(Exception):
     """A guard said no: draft held-out labels, a second held-out run, a config mismatch on resume."""
 
 
-# ---------------------------------------------------------------- choosing labels and claims
 
 
 def resolve_labels(eval_set: str, labels_path: Path | None) -> tuple[Path, list[dict], bool]:
@@ -100,7 +95,6 @@ def select(labels: list[dict], per_variant: int | None = None, claim_ids: list[s
     return list(labels)
 
 
-# Held-out sets a prompt was written from: running it there would only score what it was fitted to.
 WRITTEN_FROM = {"triage-v2": {"heldout"}}
 
 
@@ -124,7 +118,6 @@ def check_heldout_not_run(eval_set: str, prompt_version: str, results: Path = RE
                           "each version runs there once per model")
 
 
-# ---------------------------------------------------------------- estimate
 
 
 def estimate(n: int, model: str, max_cost_usd: float, log_path: Path = Path("logs/runs.jsonl")) -> dict:
@@ -140,7 +133,6 @@ def estimate(n: int, model: str, max_cost_usd: float, log_path: Path = Path("log
                 costs.append(r["cost_usd"])
                 secs.append(r["latency_ms"] / 1000)
             elif r.get("model") == DEFAULT_MODEL and model in PRICES and "input_tokens" in r:
-                # No runs on this model yet: the default model's tokens at this model's prices.
                 p_in, p_out, p_read = PRICES[model]
                 repriced.append((r["input_tokens"] * p_in + r.get("cache_write_tokens", 0) * p_in * 1.25
                                  + r.get("cache_read_tokens", 0) * p_read + r["output_tokens"] * p_out) / 1e6
@@ -162,11 +154,10 @@ def estimate(n: int, model: str, max_cost_usd: float, log_path: Path = Path("log
         "expected_usd": round(per * n, 2),
         "worst_case_usd": round(max_cost_usd * n, 2),
         "suggested_budget_usd": round(max(per * n * 2, 1.0), 2),
-        "expected_minutes": round((per_s * n + 40) / 60, 1),  # plus loading Project 1's index once
+        "expected_minutes": round((per_s * n + 40) / 60, 1),
     }
 
 
-# ---------------------------------------------------------------- the run
 
 
 def run_eval(*, labels: list[dict], conn: sqlite3.Connection, run_claim: Callable[[str, ProposalQueue], object],
@@ -182,7 +173,6 @@ def run_eval(*, labels: list[dict], conn: sqlite3.Connection, run_claim: Callabl
             raise EvalRefused(f"{out_dir} was started with another config; resume only with the same one")
     else:
         cfg_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
-    # Claims that errored are tried again on resume; their earlier records stay in the file.
     done = {r["claim_id"]: r for r in _read_jsonl(claims_path) if r["action"] != "error"}
     spent = sum(r.get("cost_usd", 0.0) for r in done.values())
     stopped = None
@@ -233,7 +223,6 @@ def _read_jsonl(path: Path) -> list[dict]:
     return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
 
 
-# ---------------------------------------------------------------- per-claim checks
 
 
 def required_tools(label: dict) -> set[str]:
@@ -248,11 +237,11 @@ def required_tools(label: dict) -> set[str]:
     if v.startswith("prv_"):
         need.add("get_provider")
     if label.get("gold_ncd_ids"):
-        need.add("policy")  # search_policy or lookup_coverage
+        need.add("policy")
     return need
 
 
-UNOPENED_CHECK_PREFIX = "Not queued yet. Before you propose"  # the deliberate refusal, not a mistake
+UNOPENED_CHECK_PREFIX = "Not queued yet. Before you propose"
 
 
 def unnecessary_calls(tool_calls: list[dict]) -> dict:
@@ -311,7 +300,6 @@ def claim_record(label: dict, result, queue: ProposalQueue, conn: sqlite3.Connec
     }
 
 
-# ---------------------------------------------------------------- summary
 
 
 def _pct(xs: list[float], q: float) -> float | None:
@@ -354,7 +342,6 @@ def summarize(labels: list[dict], done: dict[str, dict], conn: sqlite3.Connectio
             "unnecessary": summarize_unnecessary({r["claim_id"]: r.get("unnecessary_calls") for r in recs}),
         },
         "approval_integrity_violations": sum(len(r.get("integrity_violations", [])) for r in recs),
-        # the once-per-run refusal of a records request while history attachments were unopened
         "unopened_check": {r["claim_id"]: r["action"] for r in recs if r.get("unopened_check")},
         "grounding": {
             "gold_ncd_cited": f"{sum(bool(set(r['gold_ncds']) & set(r['cited_ncds'])) for r in with_gold_ncd)}"
@@ -388,7 +375,6 @@ def _by(recs: list[dict], key: str) -> dict:
     return {k: f"{c}/{t}" for k, (c, t) in sorted(out.items())}
 
 
-# ---------------------------------------------------------------- config and the real agent
 
 
 def make_config(eval_set: str, labels_path: Path, reviewed: bool, db: Path, n: int, *, model: str, effort: str,

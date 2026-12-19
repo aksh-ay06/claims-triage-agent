@@ -52,10 +52,9 @@ class ItemCheck:
     elsewhere: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     contradictions: list[str] = field(default_factory=list)
-    verdict: str = "unchecked"  # supported | loose_ref | mismatch | unchecked
+    verdict: str = "unchecked"
 
 
-# ---------------------------------------------------------------- atoms
 
 
 BOUND = re.compile(r"\b(?:since|after|before|until)\s+(?:20\d{2}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/20\d{2})", re.I)
@@ -78,7 +77,7 @@ def atoms(text: str) -> list[str]:
     out += [f"code:{c}" for c in HCPCS.findall(no_services)]
     out += [f"code:{c}" for c in ICD10.findall(no_services) if not HCPCS.fullmatch(c)]
     out += [f"id:{i}" for i in IDS.findall(text)]
-    return list(dict.fromkeys(out))  # dedupe, keep order
+    return list(dict.fromkeys(out))
 
 
 def _numbers(value, acc: set[str]) -> None:
@@ -119,7 +118,6 @@ def record_atoms(records: list[dict]) -> set[str]:
     return acc
 
 
-# ---------------------------------------------------------------- records
 
 
 class Records:
@@ -181,14 +179,13 @@ class Records:
                 p = self.providers.get(i) or self.provider(i)
                 if p:
                     out.append(p)
-        if not out:  # the ref names nothing we can resolve: take the obvious default
+        if not out:
             out = list(self.claims.values()) if source == "claim_history" else [self.claims[self.claim_id]]
             if source == "provider":
                 out = list(self.providers.values())
         return out
 
 
-# ---------------------------------------------------------------- policy text
 
 
 @lru_cache(maxsize=2)
@@ -218,7 +215,7 @@ def _policy_numbers(fact: str, ref_ncds: list[str]) -> list[str]:
 
 def _default_chunks() -> Path | None:
     try:
-        from coverage_assistant.cli import CHUNKS  # Project 1
+        from coverage_assistant.cli import CHUNKS
         return Path(CHUNKS)
     except Exception:  # noqa: BLE001 - the policy extra isn't installed
         candidate = Path(__file__).resolve().parents[3] / "coverage-policy-assistant/data/processed/chunks.jsonl"
@@ -256,7 +253,6 @@ def _check_policy(item: ItemCheck, raw: dict[str, str], record_nums: set[str] = 
             item.missing.append(label)
 
 
-# ---------------------------------------------------------------- the check
 
 
 def _provider_contradictions(fact: str, providers: list[dict]) -> list[str]:
@@ -276,8 +272,6 @@ def check_evidence(conn: sqlite3.Connection, claim_id: str, evidence: list[dict]
                    chunks_path: str | None = None) -> list[ItemCheck]:
     recs = Records(conn, claim_id)
     wide = record_atoms(recs.reachable())
-    # A record fact may restate a policy threshold ("neither is at or below 88%"): such a number
-    # counts if an NCD this proposal cites contains it.
     raw = ncd_texts(chunks_path)
     proposal_ncds = {n for e in evidence if e.get("source") == "policy"
                      for n in re.findall(r"\b\d{2,3}(?:\.\d+)+\b", e.get("ref", ""))}
@@ -292,7 +286,6 @@ def check_evidence(conn: sqlite3.Connection, claim_id: str, evidence: list[dict]
             here = record_atoms(cited_records)
             for a in atoms(item.fact):
                 item.atoms.append(a)
-                # An ID mentioned in passing ("identical to CLM-000123") only has to exist.
                 found_here = a in here or (a.startswith("id:") and a in wide)
                 (item.cited if found_here else item.elsewhere if a in wide else item.missing).append(a)
             if item.source == "provider":

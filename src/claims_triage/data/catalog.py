@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-AS_OF = "2026-11-30"  # the date the synthetic world is "as of"; pended claims arrive in November 2026
+AS_OF = "2026-11-30"
 GENERATOR_VERSION = "1"
 
 
@@ -22,7 +22,7 @@ class Service:
     hcpcs: str | None
     description: str
     category: str
-    billed: tuple[float, float]  # min, max billed amount per unit
+    billed: tuple[float, float]
 
 
 SERVICES: dict[str, Service] = {
@@ -57,7 +57,6 @@ ICD10 = {
     "C79.51": "Secondary malignant neoplasm of bone",
 }
 
-# Synthetic auto-adjudication edit codes. They say which edit fired, not what the answer is.
 EXCEPTION_CODES = {
     "FREQ": "Frequency or utilization limit edit",
     "MN-DOC": "Medical necessity documentation edit",
@@ -69,7 +68,6 @@ EXCEPTION_CODES = {
     "DUP": "Suspected duplicate of a prior claim",
 }
 
-# Specialty -> number of providers. 60 in all.
 SPECIALTIES = {
     "internal_medicine": 12,
     "physical_medicine": 8,
@@ -81,7 +79,6 @@ SPECIALTIES = {
     "neurosurgery": 5,
 }
 
-# Age bands split at 60 because NCD 150.10 (LADR) turns on "over 60 years of age".
 AGE_BANDS = [("18-60", 0.12), ("61-64", 0.06), ("65-69", 0.24), ("70-74", 0.22), ("75-79", 0.18), ("80+", 0.18)]
 OVER_60 = {"61-64", "65-69", "70-74", "75-79", "80+"}
 

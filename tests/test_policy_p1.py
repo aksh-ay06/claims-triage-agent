@@ -36,7 +36,6 @@ class FakeAnthropic:
 
 @pytest.fixture(scope="module")
 def retriever_state():
-    # Build the default (hybrid) index once; each test gets a ProjectOnePolicy sharing it.
     base = ProjectOnePolicy()
     base._load()
     return base._state
@@ -70,7 +69,7 @@ def test_lookup_returns_a_verified_cited_answer(retriever_state, tmp_path):
     assert "30.3.3" in out["context_ncd_ids"]
     assert out["cost"]["cost_usd"] == round((3000 * 4 + 300 * 20) / 1e6, 6)
     assert len(client.calls) == 1
-    assert (tmp_path / "policy.jsonl").exists()  # Project 1's request log, written to this project's logs
+    assert (tmp_path / "policy.jsonl").exists()
     json.dumps(out)
 
 
@@ -78,7 +77,7 @@ def test_lookup_returns_a_verified_cited_answer(retriever_state, tmp_path):
 def test_lookup_downgrades_an_unverifiable_answer(retriever_state, tmp_path):
     made_up = Answer(supported=True, answer="Unlimited visits.",
                      citations=[Citation(chunk_id=ACUP_RULES, quote="unlimited acupuncture visits are covered")])
-    client = FakeAnthropic(made_up, made_up)  # fails the check, then fails the retry
+    client = FakeAnthropic(made_up, made_up)
     out = lookup_coverage(policy_with(retriever_state, client, tmp_path),
                           "How many acupuncture treatments for chronic low back pain are covered per year?")
     assert not out["supported"] and out["check"]["downgraded"] and out["check"]["attempts"] == 2
@@ -102,6 +101,6 @@ def test_lookup_reports_the_gateway_cost_of_a_cached_answer(retriever_state, tmp
     client = GatewayAnthropic(good, headers={"x-gateway-cost-usd": "0", "x-gateway-cache": "exact"})
     out = lookup_coverage(policy_with(retriever_state, client, tmp_path),
                           "How many acupuncture treatments for chronic low back pain are covered per year?")
-    assert out["cost"]["cost_usd"] == 0.0  # the run's policy_cost_usd adds this up
+    assert out["cost"]["cost_usd"] == 0.0
     assert out["cost"]["cost_source"] == "gateway" and out["cost"]["gateway_cache"] == ["exact"]
 

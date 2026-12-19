@@ -27,7 +27,7 @@ def base(tmp_path_factory):
 def env(base, tmp_path):
     src, labels = base
     db = tmp_path / "claims.sqlite"
-    shutil.copy(src, db)  # each test gets its own claims store to change
+    shutil.copy(src, db)
     queue = ProposalQueue(tmp_path / "queue.sqlite")
     yield db, queue, [r["claim_id"] for r in labels]
     queue.close()
@@ -48,7 +48,6 @@ def events(queue, pid):
     return [(e["event"], e["actor"]) for e in queue.events(proposal_id=pid)]
 
 
-# ---- what needs a person
 
 
 @pytest.mark.parametrize("action", [Action.RECOMMEND_PAY, Action.RECOMMEND_DENY, Action.REQUEST_RECORDS,
@@ -59,7 +58,7 @@ def test_consequential_actions_never_execute_without_approval(env, action):
     assert queue.get(pid)["status"] == "pending_approval"
     with pytest.raises(ReviewError, match="only approved"):
         queue.execute(pid, db)
-    assert queue.execute_approved(db) == []  # the batch executor skips it too
+    assert queue.execute_approved(db) == []
     assert claim_status(db, pended[0]) == "pended"
     assert events(queue, pid) == [("proposed", "agent")]
 
@@ -81,7 +80,6 @@ def test_agent_has_no_tool_that_approves_or_executes():
         "get_claim", "get_claim_history", "get_provider", "search_policy", "lookup_coverage", "propose_action"}
 
 
-# ---- review and execute
 
 
 def test_approve_then_execute(env):
@@ -94,7 +92,7 @@ def test_approve_then_execute(env):
     assert claim_status(db, pended[2]) == "denied" and queue.get(pid)["status"] == "applied"
     assert events(queue, pid) == [("proposed", "agent"), ("approved", "reviewer-1"), ("applied", "executor")]
     with pytest.raises(ReviewError, match="only approved"):
-        queue.execute(pid, db)  # never twice
+        queue.execute(pid, db)
 
 
 def test_records_request_is_recorded_not_sent(env):
@@ -131,7 +129,7 @@ def test_reject_needs_a_note_and_blocks_execution(env):
 def test_first_applied_proposal_wins_and_supersedes_the_rest(env):
     db, queue, pended = env
     first = propose(queue, pended[6], Action.RECOMMEND_DENY, "R-1")
-    second = propose(queue, pended[6], Action.ROUTE_TO_CLINICAL_REVIEW, "R-2")  # approved by rule
+    second = propose(queue, pended[6], Action.ROUTE_TO_CLINICAL_REVIEW, "R-2")
     queue.approve(first, "reviewer-1")
     queue.execute(first, db)
     assert queue.get(second)["status"] == "superseded"
@@ -161,7 +159,6 @@ def test_audit_events_are_append_only(env):
         queue.conn.execute("DELETE FROM audit_events")
 
 
-# ---- reruns and the CLI
 
 
 def test_rerun_first_message_carries_the_reviewer_note():

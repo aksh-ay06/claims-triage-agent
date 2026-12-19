@@ -36,10 +36,10 @@ class ProjectOnePolicy:
 
     def __init__(self, retriever: str | None = None, k: int = 5, chunks_path: Path | None = None,
                  client=None, model: str | None = None, log_path: Path | None = POLICY_LOG):
-        self.retriever_name = retriever or os.environ.get("POLICY_RETRIEVER", "hybrid")  # Project 1's default
+        self.retriever_name = retriever or os.environ.get("POLICY_RETRIEVER", "hybrid")
         self.k = k
         self.chunks_path = chunks_path or (Path(os.environ["POLICY_CHUNKS"]) if "POLICY_CHUNKS" in os.environ else None)
-        self.client = client  # None: Project 1 builds an Anthropic client from the environment
+        self.client = client
         self.model = model
         self.log_path = log_path
         self._state: dict | None = None
@@ -100,7 +100,6 @@ class ProjectOnePolicy:
             "cost": {"model": r.served_by or r.model, "cost_usd": r.cost_usd, "latency_ms": r.latency_ms,
                      "input_tokens": r.input_tokens, "output_tokens": r.output_tokens,
                      "request_id": r.request_id,
-                     # "gateway": billed by the LLM gateway (a cached answer is $0); "usage": from tokens
                      "cost_source": getattr(r, "cost_source", "usage"),
                      "gateway_cache": getattr(r, "gateway_cache", [])},
         }

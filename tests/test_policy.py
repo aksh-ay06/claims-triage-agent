@@ -49,7 +49,7 @@ def test_tool_errors(call, msg):
     fake = FakePolicy()
     with pytest.raises(ToolError, match=msg):
         call(fake)
-    assert fake.calls == []  # nothing reaches Project 1 (or the paid API) on bad input
+    assert fake.calls == []
 
 
 def test_missing_chunks_is_reported(tmp_path):

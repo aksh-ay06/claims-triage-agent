@@ -33,8 +33,6 @@ from .tools.base import ToolError, db_path, open_store
 from .tools.claims import get_claim
 from .tools.policy import PolicyUnavailable
 
-# A run function takes the claim id, a read-only store connection, the queue, an optional rejection
-# and a prompt version, and returns the run's result. Tests pass a fake; the server runs the agent.
 RunFn = Callable[..., object]
 
 ClaimStatus = Literal["pended", "paid", "denied", "voided", "records_requested", "siu_review",
@@ -84,7 +82,7 @@ def create_app(claims_db: Path | None = None, queue_db: Path | None = None, run_
     state: dict = {}
 
     def default_run(claim_id, conn, queue, rejected, prompt_version):
-        if "policy" not in state:  # Project 1's index is built once, on the first run
+        if "policy" not in state:
             from .tools.policy import ProjectOnePolicy
 
             state["policy"] = ProjectOnePolicy()

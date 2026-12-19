@@ -20,4 +20,4 @@ def test_cli_parses_planned_commands():
     assert p.parse_args(["run", "CLM-000123"]).claim_id == "CLM-000123"
     assert p.parse_args(["approvals", "reject", "P-1", "--note", "x"]).note == "x"
     with pytest.raises(SystemExit):
-        p.parse_args(["approvals", "reject", "P-1"])  # a rejection needs a note
+        p.parse_args(["approvals", "reject", "P-1"])

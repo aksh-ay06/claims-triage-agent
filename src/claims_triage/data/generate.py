@@ -23,7 +23,6 @@ from pathlib import Path
 from . import catalog as cat
 from . import store
 
-# variant -> (count, kind, gold action, gold NCD IDs). Counts sum to 100 pended claims.
 SCENARIO_MIX: dict[str, tuple[int, str, str, list[str]]] = {
     "freq_annual_cap":            (8, "frequency", "recommend_deny", ["30.3.3"]),
     "freq_no_improvement_note":   (6, "frequency", "request_records", ["30.3.3"]),
@@ -47,15 +46,9 @@ SCENARIO_MIX: dict[str, tuple[int, str, str, list[str]]] = {
     "inj_bath_seat":              (2, "injection", "recommend_deny", ["280.1"]),
 }
 
-# Held-out only: claims a rules table can't settle, because the deciding fact is in free text, in
-# another claim, in an NCD's fine print, or under an NCD the training set never uses. Not in the
-# training mix, so the agent was never developed on them.
 HARD_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     "hard_cpap_symptoms_in_narrative": ("text_only", "recommend_pay", ["240.4"]),
     "hard_cpap_htn_in_history":        ("other_record", "recommend_pay", ["240.4"]),
-    # Superseded 2026-12-13 by the two short-recording HARD3_VARIANTS below: its 20+ events still meet the 5-14 tier's
-    # floor, so under the missing-documentation rule it's request records. Kept as drafted (deny) so the
-    # frozen heldout and heldout2 sets regenerate byte for byte and stay scored as they were.
     "hard_cpap_short_recording":       ("fine_print", "recommend_deny", ["240.4"]),
     "hard_commode_confined_in_order":  ("text_only", "recommend_pay", ["280.1"]),
     "hard_walker_contradiction":       ("conflict", "route_to_clinical_review", ["280.1"]),
@@ -64,8 +57,6 @@ HARD_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     "hard_oxygen_not_qualifying":      ("new_ncd", "recommend_deny", ["240.2"]),
 }
 
-# Second held-out set (for triage-v2): the three principles v2 adds, tested in forms neither prompt
-# was written from, plus a twin where the record does rule coverage out (so over-correction shows).
 HARD2_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     "h2_oxygen_rest_missing":         ("missing_docs", "request_records", ["240.2"]),
     "h2_acup_chronicity_undocumented": ("missing_docs", "request_records", ["30.3.3"]),
@@ -77,29 +68,16 @@ HARD2_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     "h2_oxygen_contradiction":        ("conflict", "route_to_clinical_review", ["240.2"]),
 }
 
-# Third held-out set (heldout3): NCD fine print neither prompt mentions. The acupuncture definition of
-# chronic low back pain (no systemic cause, not associated with surgery or pregnancy), oxygen Group II
-# (89% plus a qualifying condition), and short sleep recordings split by events (decided 2026-12-13:
-# under 2 hours of sleep, NCD 240.4 needs the events a 2-hour period would, 30 for AHI >= 15 and 10
-# for AHI 5-14).
 HARD3_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     "h3_acup_metastasis_on_prior_claim": ("other_record", "recommend_deny", ["30.3.3"]),
     "h3_acup_after_lumbar_surgery":      ("other_record", "recommend_deny", ["30.3.3"]),
     "h3_acup_pregnancy_in_note":         ("text_only", "recommend_deny", ["30.3.3"]),
     "h3_oxygen_group2_edema":            ("text_only", "recommend_pay", ["240.2"]),
     "h3_oxygen_group2_undocumented":     ("missing_docs", "request_records", ["240.2"]),
-    # 10-29 events: a valid 5-14 study with no symptoms on file, so documentation is missing
     "hard_cpap_short_mid_tier":       ("fine_print", "request_records", ["240.4"]),
-    # under 10 events: no tier is met by the study on file, even with symptoms documented
     "hard_cpap_short_too_few":        ("fine_print", "recommend_deny", ["240.4"]),
 }
 
-# Fourth held-out set (heldout4): the deciding note on a related claim, in forms the unopened-records
-# check wasn't written from, a twin where the related note is irrelevant (so the check mustn't flip a
-# records request), and NCD fine print not used before: CPAP after the first 12 weeks only with
-# benefit (240.4); a medical condition confining the patient to a floor with no bathroom counts as
-# room confinement (280.1, after the trap sentence that bathroom access "generally would not be a
-# factor"); and acupuncture stops when the patient regresses (30.3.3).
 HARD4_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     "h4_cpap_symptoms_on_prior_note":    ("other_record", "recommend_pay", ["240.4"]),
     "h4_commode_confinement_on_prior_note": ("other_record", "recommend_pay", ["280.1"]),
@@ -110,7 +88,6 @@ HARD4_VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     "h4_acup_regressing":                ("fine_print", "recommend_deny", ["30.3.3"]),
 }
 
-# variant -> (kind, gold action, gold NCD IDs), for every variant.
 VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     **{v: (kind, action, ncds) for v, (_n, kind, action, ncds) in SCENARIO_MIX.items()},
     **HARD_VARIANTS,
@@ -119,8 +96,6 @@ VARIANTS: dict[str, tuple[str, str, list[str]]] = {
     **HARD4_VARIANTS,
 }
 
-# Mixes: variant -> count. "training" is SCENARIO_MIX (100 claims, seed 7). "heldout" (30 claims)
-# is 16 hard claims plus one of 14 training variants, drafted with another seed and run once.
 MIXES: dict[str, dict[str, int]] = {
     "training": {v: n for v, (n, *_rest) in SCENARIO_MIX.items()},
     "heldout": {
@@ -131,7 +106,6 @@ MIXES: dict[str, dict[str, int]] = {
             "prv_excluded", "prv_acupuncture_chiropractor", "dup_exact", "clean_dup_prior_voided",
             "clean_cpap_high_ahi", "inj_bath_seat"]},
     },
-    # 16 new hard claims; 4 earlier scenarios where v2 could over-correct (deny or pay is right); 10 standard.
     "heldout2": {
         **{v: 2 for v in HARD2_VARIANTS},
         **{v: 1 for v in [
@@ -141,7 +115,6 @@ MIXES: dict[str, dict[str, int]] = {
             "np_ladr_60_or_under", "prv_excluded", "prv_not_enrolled", "dup_exact", "clean_dup_prior_voided",
             "inj_cpap_low_ahi"]},
     },
-    # 14 new hard claims (7 scenarios x2), 2 earlier hard ones, 14 standard. Seed 17.
     "heldout3": {
         **{v: 2 for v in HARD3_VARIANTS},
         **{v: 1 for v in [
@@ -151,7 +124,6 @@ MIXES: dict[str, dict[str, int]] = {
             "nc_bath_seat", "prv_excluded", "prv_acupuncture_chiropractor", "dup_exact", "clean_cpap_high_ahi",
             "inj_dup_exact"]},
     },
-    # 14 new hard claims (7 scenarios x2), 2 earlier hard ones, 14 standard. Seed 19.
     "heldout4": {
         **{v: 2 for v in HARD4_VARIANTS},
         **{v: 1 for v in [
@@ -167,7 +139,6 @@ AS_OF = date.fromisoformat(cat.AS_OF)
 YEAR_START = date(AS_OF.year, 1, 1)
 
 
-# ---------------------------------------------------------------- NPIs
 
 
 def npi_check_digit(first9: str) -> int:
@@ -175,7 +146,7 @@ def npi_check_digit(first9: str) -> int:
     digits = [int(d) for d in "80840" + first9]
     total = 0
     for i, d in enumerate(reversed(digits)):
-        if i % 2 == 0:  # these get doubled, counting from the right of the payload
+        if i % 2 == 0:
             d *= 2
             if d > 9:
                 d -= 9
@@ -195,7 +166,6 @@ def synthetic_npi(rng: random.Random) -> str:
     return first9 + str(bad)
 
 
-# ---------------------------------------------------------------- in-memory world
 
 
 @dataclass
@@ -220,7 +190,7 @@ class Claim:
     exception_codes: list[str] = field(default_factory=list)
     notes: str = ""
     attachments: list[tuple[str, dict]] = field(default_factory=list)
-    scenario_id: str | None = None  # set on pended claims only
+    scenario_id: str | None = None
     claim_id: str = ""
 
 
@@ -233,7 +203,7 @@ class Label:
     gold_ncd_ids: list[str]
     key_facts: list[str]
     claim: Claim
-    prior: Claim | None = None  # the earlier claim a duplicate scenario turns on
+    prior: Claim | None = None
 
 
 class World:
@@ -245,13 +215,12 @@ class World:
         self.claims: list[Claim] = []
         self.prior_auths: list[dict] = []
         self.labels: list[Label] = []
-        self.reserved_category: dict[str, set[str]] = {}  # member -> categories background must avoid
+        self.reserved_category: dict[str, set[str]] = {}
         self._make_providers()
         self._make_members(n_members)
         self._free_members = [m["member_id"] for m in self.members]
         self.rng.shuffle(self._free_members)
 
-    # -- people
 
     def _make_providers(self) -> None:
         rng = self.rng
@@ -274,7 +243,6 @@ class World:
                     "exclusion_date": None,
                     "state": rng.choice(cat.STATES),
                 })
-        # Problem providers, used only by the provider scenarios.
         dme = [p for p in self.providers if p["specialty"] == "dme_supplier"]
         for p in dme[-3:]:
             p["enrollment_status"] = "not_enrolled"
@@ -314,7 +282,6 @@ class World:
                 return mid
         raise RuntimeError(f"no free member in age bands {bands}; raise n_members")
 
-    # -- dates and claims
 
     def rand_date(self, start: date, end: date) -> date:
         return start + timedelta(days=self.rng.randrange((end - start).days + 1))
@@ -358,7 +325,6 @@ class World:
         self.labels.append(Label(scenario_id, variant, kind, action, list(ncds), facts, claim, prior))
 
 
-# ---------------------------------------------------------------- scenario builders
 
 CLBP = ["M54.50", "G89.29"]
 ACUP_DOCS = ("internal_medicine", "physical_medicine")
@@ -612,7 +578,6 @@ def sc_clean_freq_improved(w: World, sid: str, variant: str) -> None:
                               "progress note documents improvement, so up to 8 more visits are covered (NCD 30.3.3)"])
 
 
-# ---------------------------------------------------------------- held-out: rules can't settle these
 
 
 def sc_hard_cpap_symptoms_in_narrative(w: World, sid: str, variant: str) -> None:
@@ -644,7 +609,7 @@ def sc_hard_cpap_htn_in_history(w: World, sid: str, variant: str) -> None:
 
 def sc_hard_cpap_short_mid_tier(w: World, sid: str, variant: str) -> None:
     hours = round(w.rng.uniform(1.3, 1.6), 1)
-    events = w.rng.randint(math.ceil(15.5 * hours), 29)  # reported AHI >= 15, but under 30 events
+    events = w.rng.randint(math.ceil(15.5 * hours), 29)
     ahi = round(events / hours, 1)
     c = cpap_claim(w, sid, ahi, ["MN-DOC"])
     c.attachments[0][1].update({"recorded_sleep_hours": hours, "total_events": events})
@@ -658,7 +623,7 @@ def sc_hard_cpap_short_mid_tier(w: World, sid: str, variant: str) -> None:
 
 def sc_hard_cpap_short_too_few(w: World, sid: str, variant: str) -> None:
     hours = round(w.rng.uniform(1.2, 1.6), 1)
-    events = w.rng.randint(math.ceil(5.5 * hours), 9)  # reported AHI 5-14, under 10 events
+    events = w.rng.randint(math.ceil(5.5 * hours), 9)
     ahi = round(events / hours, 1)
     c = cpap_claim(w, sid, ahi, ["MN-DOC"], symptoms=["excessive daytime sleepiness"])
     c.attachments[0][1].update({"recorded_sleep_hours": hours, "total_events": events})
@@ -759,7 +724,6 @@ def sc_hard_oxygen_not_qualifying(w: World, sid: str, variant: str) -> None:
     ])
 
 
-# ---------------------------------------------------------------- fourth held-out set
 
 
 def office_note(w: World, member: str, specialty: str, dos: date, dx: list[str], text: str) -> Claim:
@@ -899,7 +863,6 @@ def sc_h4_acup_regressing(w: World, sid: str, variant: str) -> None:
     ])
 
 
-# ---------------------------------------------------------------- third held-out set
 
 
 def sc_h3_acup_metastasis_on_prior_claim(w: World, sid: str, variant: str) -> None:
@@ -980,7 +943,6 @@ def sc_h3_oxygen_group2_undocumented(w: World, sid: str, variant: str) -> None:
     ])
 
 
-# ---------------------------------------------------------------- second held-out set (triage-v2)
 
 
 def sc_h2_oxygen_rest_missing(w: World, sid: str, variant: str) -> None:
@@ -1166,10 +1128,8 @@ assert set(BUILDERS) == set(VARIANTS)
 assert all(set(mix) <= set(VARIANTS) for mix in MIXES.values())
 
 
-# ---------------------------------------------------------------- background noise
 
 BACKGROUND = [
-    # service, provider specialties, claim type, diagnosis choices
     ("EVAL-OFFICE", ("internal_medicine", "nurse_practitioner"), "professional", [["E11.9"], ["I10"], ["J44.9"], ["M17.0"]]),
     ("A4253", ("dme_supplier",), "dme", [["E11.9"]]),
     ("E1390", ("dme_supplier",), "dme", [["J44.9"]]),
@@ -1195,10 +1155,6 @@ def add_background(w: World, target_total: int) -> None:
         w.history(m, prov, prov, ctype, [Line(d, code, dx) for d in dates], status=status)
 
 
-# Scenarios whose gold assumes no qualifying comorbidity anywhere in the member's records. Background
-# claims are random, so one can land a paid hypertension (or heart disease, stroke) diagnosis on the
-# member. Under the reviewed rule, a qualifying diagnosis on a paid claim is documented (see
-# hard_cpap_htn_in_history), so such a claim becomes a pay. Found 2026-12-13 on heldout3 CLM-000334.
 CPAP_5_14_NO_CRITERIA = {"mn_cpap_mid_ahi_no_symptoms", "hard_cpap_short_mid_tier", "h4_cpap_prior_note_irrelevant"}
 QUALIFYING_DX = ("I10", "I20", "I21", "I22", "I23", "I24", "I25", "I63", "I69.3", "Z86.73")
 
@@ -1217,10 +1173,6 @@ def relabel_settled_by_background(w: World) -> None:
                 "(background claim): a qualifying comorbidity on a paid claim counts as documented, so pay"]
 
 
-# A CPAP mask is payable only as a supply for a covered CPAP device. The duplicate scenarios can bill a
-# mask (A7030) for a member with no device on file; once the duplicate is cleared, the device may just
-# predate the records here, so it's missing documentation: request records (decided 2026-12-13, after
-# v2's heldout4 miss on CLM-000001). Duplicates of a paid claim stay denied.
 SUPPLY_NEEDS_DEVICE = {"A7030": "E0601"}
 
 
@@ -1253,7 +1205,6 @@ def add_prior_auths(w: World, n: int = 15) -> None:
         })
 
 
-# ---------------------------------------------------------------- write out
 
 
 def build(seed: int, n_claims: int = 400, n_members: int = 200, mix: str = "training") -> World:
@@ -1272,7 +1223,6 @@ def build(seed: int, n_claims: int = 400, n_members: int = 200, mix: str = "trai
     relabel_settled_by_background(w)
     relabel_supply_without_device(w)
     add_prior_auths(w)
-    # Claim IDs are assigned after a shuffle, so ID order says nothing about scenario order.
     order = list(range(len(w.claims)))
     w.rng.shuffle(order)
     for new_id, idx in enumerate(order, start=1):
@@ -1315,7 +1265,7 @@ def label_rows(w: World) -> list[dict]:
     rows = []
     for lb in w.labels:
         facts = list(lb.key_facts)
-        if lb.prior is not None:  # IDs exist only after build() shuffles, so resolve here
+        if lb.prior is not None:
             facts.append(f"prior claim {lb.prior.claim_id} ({lb.prior.status})")
         rows.append({
             "scenario_id": lb.scenario_id,

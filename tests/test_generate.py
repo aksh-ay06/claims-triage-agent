@@ -42,7 +42,7 @@ def test_same_seed_same_data_and_other_seed_differs(world, tmp_path):
 
 
 def test_npi_check_digit_matches_the_published_example():
-    assert npi_is_valid("1234567893")  # the CMS example NPI
+    assert npi_is_valid("1234567893")
     assert npi_check_digit("123456789") == 3
 
 
@@ -57,9 +57,9 @@ def test_only_hcpcs_level_ii_or_synthetic_codes(world):
     conn, *_ = world
     for code, hcpcs in conn.execute("SELECT service_code, hcpcs FROM services"):
         if hcpcs is None:
-            assert re.fullmatch(r"[A-Z]+-[A-Z]+", code), code  # synthetic, not CPT
+            assert re.fullmatch(r"[A-Z]+-[A-Z]+", code), code
         else:
-            assert re.fullmatch(r"[A-V]\d{4}", hcpcs), hcpcs  # Level II shape
+            assert re.fullmatch(r"[A-V]\d{4}", hcpcs), hcpcs
     assert not conn.execute("SELECT 1 FROM claim_lines WHERE service_code GLOB '[0-9][0-9][0-9][0-9][0-9]'").fetchall()
 
 
@@ -76,7 +76,6 @@ def test_one_draft_label_per_pended_claim_and_none_in_the_store(world):
     assert {r["claim_id"] for r in rows} == pended
     assert all(r["label_status"].startswith("draft") for r in rows)
     assert summary["claims"] == 400
-    # Nothing in the store names a scenario or a gold action.
     for t in store.TABLES:
         for row in conn.execute(f"SELECT * FROM {t}"):
             text = " ".join(str(v) for v in row)
@@ -90,7 +89,6 @@ def test_only_pended_claims_have_exception_codes(world):
         assert (json.loads(codes) != []) == (status == "pended")
 
 
-# ---- each scenario's facts are in the store
 
 
 def by_variant(rows, variant):
@@ -180,7 +178,6 @@ def test_provider_scenarios(world):
     for r in by_variant(rows, "prv_acupuncture_chiropractor"):
         c, *_ = claim(conn, r["claim_id"])
         assert prov(c["rendering_npi"])["specialty"] == "chiropractor"
-    # Problem providers bill nothing outside their scenarios.
     problem = {r[0] for r in conn.execute("SELECT npi FROM providers WHERE enrollment_status != 'active' OR excluded = 1")}
     expected = {r["claim_id"] for r in rows if r["variant"] in ("prv_not_enrolled", "prv_excluded")}
     billed_by_problem = {

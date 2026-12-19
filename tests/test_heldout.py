@@ -34,7 +34,7 @@ def test_mix_make_up(heldout):
     counts = Counter(lab["variant"] for lab in labels)
     assert len(labels) == sum(MIXES["heldout"].values()) == 30
     assert all(counts[v] == 2 for v in HARD_VARIANTS)
-    assert not set(HARD_VARIANTS) & set(SCENARIO_MIX)  # never in the training mix
+    assert not set(HARD_VARIANTS) & set(SCENARIO_MIX)
     assert MIXES["training"] == {v: n for v, (n, *_r) in SCENARIO_MIX.items()}
 
 
@@ -82,7 +82,6 @@ def test_rules_settle_the_standard_claims_and_miss_every_hard_one(heldout):
             assert got == lab["gold_action"], lab["variant"]
 
 
-# ---- second held-out set (for triage-v2)
 
 from claims_triage.data.generate import HARD2_VARIANTS  # noqa: E402
 
@@ -104,7 +103,7 @@ def test_heldout2_make_up(heldout2):
     counts = Counter(lab["variant"] for lab in labels)
     assert len(labels) == sum(MIXES["heldout2"].values()) == 30
     assert all(counts[v] == 2 for v in HARD2_VARIANTS)
-    assert not set(counts) & V2_WRITTEN_FROM  # nothing the v2 fixes were written from
+    assert not set(counts) & V2_WRITTEN_FROM
     assert not set(HARD2_VARIANTS) & (set(SCENARIO_MIX) | set(HARD_VARIANTS))
 
 
@@ -149,7 +148,6 @@ def test_policy_rules_miss_every_new_hard_claim(heldout2):
             assert triage(conn, lab["claim_id"], "policy").action != lab["gold_action"], lab["variant"]
 
 
-# ---- short sleep recordings, split by events (decided 2026-12-13; in heldout3)
 
 from claims_triage.data.generate import HARD3_VARIANTS  # noqa: E402
 
@@ -157,7 +155,7 @@ from claims_triage.data.generate import HARD3_VARIANTS  # noqa: E402
 def test_heldout3_variants_only_in_heldout3_and_frozen_sets_keep_the_old_label():
     assert all(not set(HARD3_VARIANTS) & set(m) for name, m in MIXES.items() if name != "heldout3")
     assert not set(HARD3_VARIANTS) & (set(SCENARIO_MIX) | set(HARD_VARIANTS) | set(HARD2_VARIANTS))
-    assert HARD_VARIANTS["hard_cpap_short_recording"][1] == "recommend_deny"  # frozen as scored
+    assert HARD_VARIANTS["hard_cpap_short_recording"][1] == "recommend_deny"
     assert {"hard_cpap_short_recording"} <= set(MIXES["heldout"]) & set(MIXES["heldout2"])
 
 
@@ -180,14 +178,13 @@ def test_short_recordings_split_by_events(tmp_path, monkeypatch):
         for cid in few:
             s = att(conn, cid)["sleep_study"]
             assert s["recorded_sleep_hours"] < 2 and s["total_events"] < 10 and 5 <= s["ahi"] < 15
-            assert s["documented_symptoms"]  # symptoms don't rescue a study too short for any tier
+            assert s["documented_symptoms"]
             assert gold[cid] == "recommend_deny"
             assert triage(conn, cid, "policy").action == "recommend_deny"
     finally:
         conn.close()
 
 
-# ---- third held-out set: NCD fine print neither prompt mentions
 
 
 @pytest.fixture(scope="module")
@@ -241,15 +238,14 @@ def test_rules_miss_every_new_fine_print_claim(heldout3):
     conn, labels = heldout3
     for lab in labels:
         got = triage(conn, lab["claim_id"], "policy").action
-        settled_by_background = any("(background claim)" in f for f in lab["key_facts"])  # CLM-000334
+        settled_by_background = any("(background claim)" in f for f in lab["key_facts"])
         if (lab["variant"].startswith("h3_") or settled_by_background
                 or lab["variant"] in ("hard_cpap_htn_in_history", "h2_acup_acute_documented")):
             assert got != lab["gold_action"], lab["variant"]
-        else:  # standard claims, and the short-recording pair now that the rule has the event floor
+        else:
             assert got == lab["gold_action"], lab["variant"]
 
 
-# ---- background claims must not contradict a label (found 2026-12-13: heldout3 CLM-000334)
 
 from claims_triage.data.generate import CPAP_5_14_NO_CRITERIA, QUALIFYING_DX  # noqa: E402
 
@@ -272,7 +268,6 @@ def test_no_label_contradicts_a_qualifying_diagnosis_on_a_paid_claim(tmp_path, s
         conn.close()
 
 
-# ---- fourth held-out set: related-claim notes and fine print not used before
 
 from claims_triage.data.generate import HARD4_VARIANTS  # noqa: E402
 

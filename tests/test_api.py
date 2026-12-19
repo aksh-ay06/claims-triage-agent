@@ -32,7 +32,7 @@ class FakeRun:
 
     def __call__(self, claim_id, conn, queue, rejected, prompt_version):
         self.calls.append({"claim_id": claim_id, "rejected": rejected, "prompt_version": prompt_version})
-        conn.execute("SELECT 1 FROM claims WHERE claim_id = ?", (claim_id,)).fetchone()  # a live connection
+        conn.execute("SELECT 1 FROM claims WHERE claim_id = ?", (claim_id,)).fetchone()
         p = Proposal(claim_id=claim_id, action=self.action, rationale="the records support it",
                      evidence=EVIDENCE, confidence=0.9)
         queued = queue.add(p, f"R-{len(self.calls)}")
@@ -85,7 +85,7 @@ def test_approve_executes_only_after_a_person_approves(api):
     run = client.post("/triage", json={"claim_id": ids[0], "confirm_paid": True}).json()
     assert run["outcome"] == "proposed" and run["queued"]["status"] == "pending_approval"
     pid = run["queued"]["proposal_id"]
-    assert claim_status(db, ids[0]) == "pended"  # proposing changes nothing
+    assert claim_status(db, ids[0]) == "pended"
     assert [p["proposal_id"] for p in client.get("/approvals").json()] == [pid]
 
     assert client.post(f"/approvals/{pid}/approve", json={"reviewer": ""}).status_code == 422
@@ -93,7 +93,7 @@ def test_approve_executes_only_after_a_person_approves(api):
     assert out["executed"]["claim_status"] == {"from": "pended", "to": "paid"}
     assert claim_status(db, ids[0]) == "paid"
     again = client.post(f"/approvals/{pid}/approve", json={"reviewer": "examiner-1"})
-    assert again.status_code == 409  # already applied
+    assert again.status_code == 409
     detail = client.get(f"/approvals/{pid}").json()
     assert detail["status"] == "applied" and [e["event"] for e in detail["audit"]][-2:] == ["approved", "applied"]
     assert client.get("/audit", params={"claim_id": ids[0]}).json()

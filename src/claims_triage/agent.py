@@ -37,7 +37,7 @@ from .tools import base, claims, policy, provider
 from .tools.propose import check_proposal
 
 ROOT = Path(__file__).resolve().parents[2]
-PROMPT_VERSION = "triage-v2"  # the default since 2026-12-13 (heldout2: v2 97%, v1 67%); v1 via --prompt
+PROMPT_VERSION = "triage-v2"
 PROMPT_VERSIONS = ("triage-v1", "triage-v2")
 
 
@@ -50,22 +50,19 @@ def load_prompt(version: str) -> str:
 SYSTEM_PROMPT = load_prompt(PROMPT_VERSION)
 DEFAULT_MODEL = "claude-opus-5-5"
 DEFAULT_EFFORT = "medium"
-MAX_STEPS = 12  # model replies per run
-MAX_COST_USD = 0.60  # agent tokens plus lookup_coverage's own calls
+MAX_STEPS = 12
+MAX_COST_USD = 0.60
 MAX_LOOKUPS = 3
 RUN_LOG = Path("logs/runs.jsonl")
 
-# USD per 1M tokens: input, output, cache read. Cache writes bill at 1.25x input (5-minute TTL).
 PRICES = {
     "claude-opus-5-5": (4.00, 20.00, 0.20),
     "claude-sonnet-5-5": (2.00, 10.00, 0.10),
     "claude-haiku-5-5": (0.10, 0.50, 0.01),
 }
 MODELS = tuple(PRICES)
-# Claude Haiku 5.5 has no server-side refusal fallback: the parameter is sent only to models that take it.
 SERVER_FALLBACK = {"claude-opus-5-5", "claude-sonnet-5-5"}
 
-# Proposals that say "the records don't settle it": checked once against attachments left unopened.
 ASKS_FOR_MORE = frozenset({Action.REQUEST_RECORDS, Action.NEED_MORE_INFO})
 
 NUDGE = ("You haven't called propose_action. Decide on one action for this claim from what you have "
@@ -89,7 +86,7 @@ class ToolCall:
 class RunResult:
     run_id: str
     claim_id: str
-    outcome: str  # proposed | limit_steps | limit_cost | no_proposal | refused | error
+    outcome: str
     proposal: dict | None
     queued: dict | None
     steps: int
@@ -106,7 +103,7 @@ class RunResult:
     policy_cost_usd: float = 0.0
     latency_ms: int = 0
     error: str | None = None
-    unopened_check: list[str] | None = None  # claims named when the unopened-records check fired
+    unopened_check: list[str] | None = None
 
     @property
     def cost_usd(self) -> float:
@@ -143,7 +140,7 @@ class TriageRun:
         self.run_id = "R-" + uuid.uuid4().hex[:10]
         self.retrieved_ncds: set[str] = set()
         self.lookups = 0
-        self.history_attachments: dict[str, list[str]] = {}  # claim -> attachment kinds, from history calls
+        self.history_attachments: dict[str, list[str]] = {}
         self.opened: set[str] = {claim_id}
         self.proposal: Proposal | None = None
         self.queued: dict | None = None
@@ -151,7 +148,6 @@ class TriageRun:
         self.result = RunResult(self.run_id, claim_id, "error", None, None, 0, model=self.model, effort=self.effort,
                                 prompt_version=self.prompt_version)
 
-    # ------------------------------------------------------------ tools
 
     def _call(self, name: str, args: dict, fn) -> str:
         from anthropic.lib.tools import ToolError as SDKToolError
@@ -161,7 +157,7 @@ class TriageRun:
         except base.ToolError as e:
             self.result.tool_calls.append(ToolCall(name, args, True, 0, str(e)))
             raise SDKToolError(str(e)) from e
-        except Exception as e:  # not the model's to fix: stop the run before it sees this
+        except Exception as e:
             self.fatal = e
             self.result.tool_calls.append(ToolCall(name, args, True, 0, f"{type(e).__name__}: {e}"))
             raise SDKToolError("internal error; this run is stopping") from e
@@ -260,7 +256,6 @@ class TriageRun:
     def unopened_attachments(self) -> dict[str, list[str]]:
         return {c: k for c, k in self.history_attachments.items() if c not in self.opened}
 
-    # ------------------------------------------------------------ loop
 
     def _account(self, message) -> None:
         u = message.usage
@@ -276,7 +271,7 @@ class TriageRun:
         t0 = time.perf_counter()
         try:
             self._loop()
-        except Exception as e:  # API errors (auth, rate limit after retries): log, then re-raise
+        except Exception as e:
             self.result.outcome, self.result.error = "error", f"{type(e).__name__}: {e}"
             self._finish(t0)
             raise
@@ -295,11 +290,9 @@ class TriageRun:
         client = self.client or anthropic.Anthropic()
         tools = self.tools()
         as_of = self.conn.execute("SELECT value FROM meta WHERE key = 'as_of'").fetchone()[0]
-        # Our own copy of the conversation: each reply and its tool results. The runner stops on end_turn
-        # whatever the caller appends, so a nudge has to start a second runner from this history.
         history: list = [{"role": "user", "content": self.first_message(as_of)}]
         nudged = False
-        self.result.outcome = "limit_steps"  # unless something below ends the run first
+        self.result.outcome = "limit_steps"
         while self.result.steps < self.max_steps:
             fallback = ({"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
                         if self.model in SERVER_FALLBACK else {})
@@ -312,7 +305,6 @@ class TriageRun:
                 max_iterations=self.max_steps - self.result.steps,
                 output_config={"effort": self.effort},
                 cache_control={"type": "ephemeral"},
-                # Server-side refusal fallback: if the model declines, the API retries on a fallback model.
                 **fallback,
             )
             ended_without_tools = False
@@ -324,7 +316,7 @@ class TriageRun:
                     self.result.outcome = "refused"
                     return
                 if any(b.type == "tool_use" for b in message.content):
-                    results = runner.generate_tool_call_response()  # runs this turn's tools now (cached)
+                    results = runner.generate_tool_call_response()
                     if results is not None:
                         history.append(results)
                     if self.fatal is not None:
@@ -341,7 +333,7 @@ class TriageRun:
                     self.result.outcome = "limit_cost"
                     return
             if not ended_without_tools:
-                return  # the runner used up its iterations: limit_steps
+                return
             if nudged:
                 self.result.outcome = "no_proposal"
                 return

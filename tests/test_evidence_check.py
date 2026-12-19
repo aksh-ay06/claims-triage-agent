@@ -100,7 +100,6 @@ def test_loose_ref_and_unchecked(world):
     conn, labels, chunks = world
     cid, line, *_ = cpap(conn, labels)
     other = labels["dup_exact"]["claim_id"]
-    # a fact true of the member's records but cited to another claim's line: not this claim
     loose = one(conn, cid, {"source": "claim", "ref": f"{other} line 1", "fact": f"billed ${line['billed_amount']:.2f}"},
                 chunks)
     assert loose.verdict in ("loose_ref", "mismatch")
@@ -112,7 +111,7 @@ def test_query_bounds_and_threshold_restatements_are_not_errors(world):
     conn, labels, chunks = world
     cid, _line, att_id, _study, _npi = cpap(conn, labels)
     items = [{"source": "claim_history", "ref": "member history", "fact": "no CPAP claims since 2025-01-01"},
-             {"source": "claim", "ref": f"{cid} {att_id}", "fact": "not at or below 88%"},  # restates the NCD
+             {"source": "claim", "ref": f"{cid} {att_id}", "fact": "not at or below 88%"},
              {"source": "policy", "ref": "NCD 240.4", "fact": "AHI >= 15"}]
     verdicts = [c.verdict for c in check_evidence(conn, cid, items, chunks)]
     assert verdicts == ["unchecked", "loose_ref", "supported"]

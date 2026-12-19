@@ -59,7 +59,6 @@ CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_events
 BEGIN SELECT RAISE(ABORT, 'audit events are append-only'); END;
 """
 
-# What the executor does to the claim for each action. A records request is recorded, never sent.
 CLAIM_STATUS = {
     Action.RECOMMEND_PAY: "paid",
     Action.RECOMMEND_DENY: "denied",
@@ -92,7 +91,6 @@ class ProposalQueue:
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
 
-    # ------------------------------------------------------------ agent side
 
     def add(self, proposal: Proposal, run_id: str, proposed_by: str = "agent") -> dict:
         consequential = needs_approval(proposal.action)
@@ -121,7 +119,6 @@ class ProposalQueue:
         return {"proposal_id": row["proposal_id"], "status": row["status"],
                 "needs_human_approval": consequential}
 
-    # ------------------------------------------------------------ reviewer side
 
     def approve(self, proposal_id: str, reviewer: str, note: str | None = None) -> dict:
         p = self._require(proposal_id)
@@ -144,7 +141,6 @@ class ProposalQueue:
         if not reviewer:
             raise ReviewError("say who is deciding (--reviewer)")
         with self.conn:
-            # The WHERE on status makes a concurrent second decision a no-op instead of an overwrite.
             cur = self.conn.execute(
                 "UPDATE proposals SET status = ?, decided_by = ?, decided_at = ?, note = ? "
                 "WHERE proposal_id = ? AND status = ?",
@@ -153,7 +149,6 @@ class ProposalQueue:
                 raise ReviewError(f"{p['proposal_id']} changed while you were deciding; show it again")
             self._event(p["proposal_id"], p["claim_id"], status.value, reviewer, {"note": note})
 
-    # ------------------------------------------------------------ executor
 
     def execute(self, proposal_id: str, claims_db: Path) -> dict:
         """Apply one approved proposal to the claims store."""
@@ -202,14 +197,13 @@ class ProposalQueue:
             (ProposalStatus.APPROVED.value,))]
         for pid in ids:
             if self.get(pid)["status"] != ProposalStatus.APPROVED.value:
-                continue  # superseded by one applied earlier in this pass
+                continue
             try:
                 done.append(self.execute(pid, claims_db))
             except ReviewError as e:
                 done.append({"proposal_id": pid, "skipped": str(e)})
         return done
 
-    # ------------------------------------------------------------ reading
 
     def get(self, proposal_id: str) -> dict | None:
         r = self.conn.execute("SELECT * FROM proposals WHERE proposal_id = ?", (proposal_id,)).fetchone()

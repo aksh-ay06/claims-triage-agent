@@ -13,7 +13,6 @@ from claims_triage.approvals import ProposalQueue
 from claims_triage.data.generate import generate
 from claims_triage.tools.base import open_store
 
-# ---------------------------------------------------------------- fakes
 
 
 class ScriptedAPI:
@@ -66,7 +65,6 @@ class FakePolicy:
         return {"supported": True, "answer": "x", "conditions": [], "citations": [], "cost": {"cost_usd": 0.04}}
 
 
-# ---------------------------------------------------------------- fixtures
 
 
 @pytest.fixture(scope="module")
@@ -93,7 +91,6 @@ def tool_results(request):
     return [b for b in request["messages"][-1]["content"] if isinstance(b, dict) and b.get("type") == "tool_result"]
 
 
-# ---------------------------------------------------------------- tests
 
 
 def test_happy_path_duplicate_denial(world, tmp_path):
@@ -143,7 +140,7 @@ def test_policy_evidence_must_be_retrieved_first(world, tmp_path):
             "rationale": "Bathtub seats are a convenience item under the DME list.",
             "evidence": [{"source": "policy", "ref": "NCD 280.1", "fact": "Bathtub Seats: Deny"}], "confidence": 0.9}
     api = ScriptedAPI(
-        turn(tool("propose_action", deny, 0)),           # cites 280.1 before any policy tool returned it
+        turn(tool("propose_action", deny, 0)),
         turn(tool("search_policy", {"query": "bathtub seats"})),
         turn(tool("propose_action", deny, 1)),
     )
@@ -180,7 +177,7 @@ def test_nudge_then_system_proposal_when_the_model_never_proposes(world, tmp_pat
     assert r.outcome == "no_proposal" and len(api.requests) == 2
     stored = queue.all()[0]
     assert stored["proposed_by"] == "system" and stored["action"] == "need_more_info"
-    assert stored["status"] == "approved"  # no person needed to route it back to the queue
+    assert stored["status"] == "approved"
 
 
 def test_step_limit_files_a_system_proposal(world, tmp_path):
@@ -199,7 +196,6 @@ def test_cost_limit_counts_policy_calls(world, tmp_path):
                       turn(tool("get_claim", {"claim_id": labels["mn_cpap_low_ahi"]["claim_id"]})))
     run, queue, _ = make_run(world, api, "mn_cpap_low_ahi", tmp_path, max_cost_usd=0.04)
     r = run.run()
-    # one agent turn ($0.006) + one lookup ($0.04) crosses $0.04 after the first turn
     assert r.outcome == "limit_cost" and r.steps == 1 and r.policy_cost_usd == 0.04
     assert queue.all()[0]["proposed_by"] == "system"
 
@@ -225,14 +221,13 @@ def test_fatal_tool_error_stops_before_the_model_sees_it(world, tmp_path):
     run, queue, _ = make_run(world, api, "mn_cpap_low_ahi", tmp_path, policy=FakePolicy(fail=True))
     with pytest.raises(FatalToolError, match="index missing"):
         run.run()
-    assert len(api.requests) == 1  # the error never went back to the model
-    assert queue.all() == []  # nothing queued for a broken run
+    assert len(api.requests) == 1
+    assert queue.all() == []
     log = json.loads((tmp_path / "runs.jsonl").read_text(encoding="utf-8").splitlines()[-1])
     assert log["outcome"] == "error" and "index missing" in log["error"]
 
 
 def test_tool_definitions_are_stable():
-    # Prompt caching needs the same tools, in the same order, on every request.
     from claims_triage.agent import describe_tools
 
     a, b = describe_tools(), describe_tools()
@@ -264,8 +259,8 @@ def test_v2_differs_from_v1_only_by_the_three_fixes():
     import difflib
     diff = [d for d in difflib.ndiff(v1.splitlines(), v2.splitlines()) if d[:1] in "+-"]
     removed = [d[2:].strip() for d in diff if d.startswith("-")]
-    assert removed == ["and dates rather than reading everything.",  # fix 2 rewrites this line
-                       "example when no NCD decides the question and the local contractor's policy applies."]  # fix 3
+    assert removed == ["and dates rather than reading everything.",
+                       "example when no NCD decides the question and the local contractor's policy applies."]
     for added in ("without a service filter", "is missing documentation, not evidence", "don't pick a side"):
         assert added in v2 and added not in v1
 
@@ -275,7 +270,6 @@ def test_v2_is_the_default_prompt():
     assert PROMPT_VERSION == "triage-v2"
 
 
-# ---------------------------------------------------------------- unopened-records check (heldout3 CLM-000212)
 
 
 @pytest.fixture(scope="module")
@@ -319,7 +313,7 @@ def test_records_request_with_unopened_attachments_is_refused_once(surgery_world
     refused = tool_results(api.requests[3])[0]
     assert refused["is_error"] and noted in json.dumps(refused["content"]) and "progress_note" in json.dumps(refused)
     assert r.unopened_check == [noted]
-    assert r.outcome == "proposed" and [p["action"] for p in queue.all()] == ["recommend_deny"]  # nothing queued first
+    assert r.outcome == "proposed" and [p["action"] for p in queue.all()] == ["recommend_deny"]
 
 
 def test_the_check_runs_once(surgery_world, tmp_path):
@@ -335,9 +329,9 @@ def test_the_check_runs_once(surgery_world, tmp_path):
 
 
 @pytest.mark.parametrize("action,history,open_noted", [
-    ("recommend_deny", True, False),   # only records and need_more_info are checked
-    ("request_records", True, True),   # every listed attachment was opened
-    ("request_records", False, False),  # no history fetched, so nothing is listed
+    ("recommend_deny", True, False),
+    ("request_records", True, True),
+    ("request_records", False, False),
 ])
 def test_the_check_does_not_fire(surgery_world, tmp_path, action, history, open_noted):
     claim_id, member, noted = surgery_case(surgery_world)

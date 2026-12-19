@@ -31,30 +31,25 @@ from .schemas import Action
 
 TIERS = ("codes", "policy")
 
-# ---- policy table (tier "policy"), from the NCD text
 
-# NCD 30.3.3: chronic low back pain only; ICD-10-CM M54.5x is low back pain.
 ACUP_CLBP_DX_PREFIX = "M54.5"
-# NCD 30.3.3: physicians (1861(r)(1)), PAs, NPs/CNSs and supervised auxiliary personnel.
-# Specialties in the synthetic provider file that are physicians or NPs; chiropractors and DME
-# suppliers are not listed.
 ACUP_ALLOWED_SPECIALTIES = {"internal_medicine", "physical_medicine", "nurse_practitioner", "sleep_medicine",
                             "orthopedic_surgery", "neurosurgery"}
-ACUP_COURSE, ACUP_ANNUAL_MAX = 12, 20  # 12 visits in 90 days; 8 more with improvement; 20 a year
-CPAP_AHI_ALONE, CPAP_AHI_WITH_SYMPTOMS = 15, 5  # NCD 240.4: AHI >= 15, or 5-14 with symptoms/comorbidity
-SUPPLY_NEEDS_DEVICE = {"A7030": "E0601"}  # a CPAP mask is payable only as a supply for a covered device
-CPAP_MIN_HOURS = 2  # under 2 hours of sleep, the events must reach what a 2-hour period needs
+ACUP_COURSE, ACUP_ANNUAL_MAX = 12, 20
+CPAP_AHI_ALONE, CPAP_AHI_WITH_SYMPTOMS = 15, 5
+SUPPLY_NEEDS_DEVICE = {"A7030": "E0601"}
+CPAP_MIN_HOURS = 2
 NON_COVERED_ITEMS = {"E0240": "NCD 280.1: bathtub seats are comfort or convenience items"}
-COMMODE = "E0163"  # NCD 280.1: covered only if the patient is confined to bed or room
+COMMODE = "E0163"
 WALKER = "E0130"
-LADR = "SURG-LADR"  # NCD 150.10: non-covered over 60; 60 and under has no national policy
+LADR = "SURG-LADR"
 
 
 @dataclass
 class Decision:
     claim_id: str
     action: str
-    rule: str     # the rule that decided, e.g. "dup.prior_paid"
+    rule: str
     reason: str
     tier: str
 
@@ -67,7 +62,6 @@ def triage(conn: sqlite3.Connection, claim_id: str, tier: str = "policy") -> Dec
     def d(action: Action, rule: str, reason: str) -> Decision:
         return Decision(claim_id, action.value, rule, reason, tier)
 
-    # Provider edits apply in both tiers: structured, and they decide the claim whatever the service.
     excluded = [p for p in c.providers if p["excluded"]]
     if excluded:
         return d(Action.REFER_TO_SIU, "provider.excluded",
@@ -82,8 +76,6 @@ def triage(conn: sqlite3.Connection, claim_id: str, tier: str = "policy") -> Dec
             return d(Action.RECOMMEND_DENY, "dup.prior_paid",
                      f"identical claim already paid: {[p['claim_id'] for p in prior if p['status'] == 'paid']}")
         if prior and len(c.codes) == 1:
-            # Both tiers (added 2026-12-13; structured fields only): a CPAP mask needs a covered device;
-            # none on file is missing documentation, so records.
             if any(ln["service_code"] in SUPPLY_NEEDS_DEVICE for ln in c.lines):
                 missing = [dev for ln in c.lines if (dev := SUPPLY_NEEDS_DEVICE.get(ln["service_code"]))
                            and not c.member_has_service(dev)]
@@ -139,7 +131,7 @@ def _policy_line(c: "_Claim", line: dict) -> tuple[Action, str, str] | None:
             return Action.REQUEST_RECORDS, "acup.extension_undocumented", "past the first 12 visits; no improvement on file"
         return Action.RECOMMEND_PAY, "acup.within_limits", f"{len(this_year)} paid visits this year"
 
-    if code == "E0601":  # CPAP device; supplies follow the device's decision
+    if code == "E0601":
         study = c.attachment("sleep_study")
         if study is None:
             return Action.REQUEST_RECORDS, "cpap.no_study", "no sleep study on file"
@@ -148,11 +140,10 @@ def _policy_line(c: "_Claim", line: dict) -> tuple[Action, str, str] | None:
             return Action.REQUEST_RECORDS, "cpap.no_ahi", "sleep study without an AHI"
         hours, events = study.get("recorded_sleep_hours"), study.get("total_events")
         if hours is not None and hours < CPAP_MIN_HOURS and events is not None:
-            # Short recording (rule added 2026-12-13): the AHI only counts up to what the events support.
             if events < CPAP_AHI_WITH_SYMPTOMS * CPAP_MIN_HOURS:
                 return Action.RECOMMEND_DENY, "cpap.short_too_few_events", f"{events} events in {hours} h"
             if events < CPAP_AHI_ALONE * CPAP_MIN_HOURS:
-                ahi = min(ahi, CPAP_AHI_ALONE - 0.1)  # the 5-14 tier at most
+                ahi = min(ahi, CPAP_AHI_ALONE - 0.1)
         if ahi >= CPAP_AHI_ALONE:
             return Action.RECOMMEND_PAY, "cpap.ahi_15_plus", f"AHI {ahi}"
         if ahi >= CPAP_AHI_WITH_SYMPTOMS:

@@ -19,7 +19,6 @@ class Action(str, Enum):
     NEED_MORE_INFO = "need_more_info"
 
 
-# Actions that only take effect after a person approves them.
 CONSEQUENTIAL = frozenset(
     {Action.RECOMMEND_PAY, Action.RECOMMEND_DENY, Action.REQUEST_RECORDS, Action.REFER_TO_SIU}
 )
@@ -29,8 +28,8 @@ class ProposalStatus(str, Enum):
     PENDING_APPROVAL = "pending_approval"
     APPROVED = "approved"
     REJECTED = "rejected"
-    APPLIED = "applied"  # the executor carried it out
-    SUPERSEDED = "superseded"  # another proposal for the same claim was applied first
+    APPLIED = "applied"
+    SUPERSEDED = "superseded"
 
 
 class Evidence(BaseModel):
