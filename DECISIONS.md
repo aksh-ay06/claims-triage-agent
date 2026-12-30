@@ -6,7 +6,8 @@ code, the plan and these entries; the decisions are mine.
 
 **Where things stand:**
 - **Defaults:** prompt triage-v2 on Claude Opus 5.5.
-- **Accuracy:** 97–100% on the three held-out sets v2 was scored on, with no wrong pays or denies.
+- **Accuracy:** 86/90 (96%) on the three held-out sets v2 was scored on, with 1 wrong pay, against the
+  labels as frozen before the runs. After label corrections: 88/90 (98%), with no wrong pays or denies.
 - **Labels:** four were corrected after runs, each because it contradicted a rule I had already set
   (see 2026-12-13, heldout3, and the CPAP mask entry).
 

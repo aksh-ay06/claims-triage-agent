@@ -13,23 +13,37 @@ All claims, members and providers are synthetic. No PHI.
 
 ## Results
 
-Held-out sets of 30 claims each, scored once per prompt version against reviewed labels. The
+Held-out sets of 30 claims each, run once per prompt version against reviewed labels. Two
+labels that affect v2's score were corrected after its runs, so both scores are shown. The
 rules baseline applies structured edits plus coverage thresholds, without an LLM.
 
-| Set | Agent, prompt v2 | Agent, prompt v1 | Rules baseline | v2 wrong pays / denies |
-|---|---|---|---|---|
-| heldout | not scored (v2 was written from its misses) | 80% | 47% | n/a |
-| heldout2 | **97%** | 67% | 40% | 0 / 0 |
-| heldout3 | **97%** | 73% | 57% | 0 / 0 |
-| heldout4 | **100%** | 67% | 53% | 0 / 0 |
+| Set | v2, labels as frozen | v2, corrected labels | v1, corrected labels | Rules baseline, corrected labels | v2 wrong pays / denies, frozen → corrected |
+|---|---|---|---|---|---|
+| heldout | not scored (v2 was written from its misses) | not scored | 80% | 47% | n/a |
+| heldout2 | **29/30** | 29/30 | 67% | 40% | 0 / 0 → 0 / 0 |
+| heldout3 | **28/30** | 29/30 | 73% | 57% | 1 / 0 → 0 / 0 |
+| heldout4 | **29/30** | 30/30 | 67% | 53% | 0 / 0 → 0 / 0 |
+| **Total, heldout2–4** | **86/90 (96%)** | 88/90 (98%) | | | 1 / 0 → 0 / 0 |
 
-Model comparison on heldout2–4 (90 claims, prompt v2, effort medium):
+**What changed after the runs.** Each label contradicted a rule I had set earlier, and I found both by
+reviewing v2's misses. That kind of review can only raise v2's score, so treat the frozen-label column
+as the held-out result.
+
+- **heldout3, CLM-000334: records → pay.** v2 paid it, citing a hypertension visit elsewhere in the
+  member's history that meets the coverage rule. On the frozen label this was a wrong payment.
+- **heldout4, CLM-000001: pay → records.** v2 asked for records because a CPAP mask was billed with no
+  CPAP device on file.
+
+Model comparison on heldout2–4 (90 claims, prompt v2, effort medium, corrected labels):
 
 | Model | Accuracy | Wrong pays | Wrong denies | Cost per claim |
 |---|---|---|---|---|
 | Claude Opus 5.5 (default) | **98%** | 0 | 0 | $0.066 |
 | Claude Sonnet 5.5 | 96% | 1 | 2 | $0.030 |
 | Claude Haiku 5.5 | 94% | 0 | 0 | $0.018 |
+
+On the labels as frozen, Opus and Sonnet tie at 86/90 (96%) and Haiku gets 83/90 (92%), with one wrong
+pay each. Sonnet also made two wrong denials; Opus and Haiku made none.
 
 Method, label corrections and per-claim analysis are in [DECISIONS.md](DECISIONS.md).
 
